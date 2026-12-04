@@ -1,58 +1,70 @@
 # PORT SOLANA — Clean Restart Plan
 
-## Current baseline
+## Verified starting point
 
-This branch starts from the original `silasedel/gta-day` repository distribution. The original game files are preserved as-is for the first restoration milestone.
+This is a fork of the original public distribution at https://github.com/silasedel/gta-day. The original game files and assets are preserved on this branch as reference material.
 
-- Original entry point: `index.html`
-- Original runtime bundle: `assets/index-D9wqGt8m.js`
-- Original stylesheet: `assets/index-CqK05b1a.css`
-- Supporting city/map modules: `assets/city-Cwog6g1X.js`, `assets/elevated-DSxnYlI1.js`, `assets/data-BShRbP5B.js`, and `assets/devProvider-BNdltIcC.js`
-- Asset root: `assets/`
-- Static asset paths are relative to the repository root and the entry page includes a subpath URL adjustment shim for GitHub Pages.
+The fork was created by `korkibrawli` and this work happens on `integration/clean-restart`. The `main` branch remains the clean fork baseline.
 
-## Safety rule for this edition
+Key entry files:
+- `index.html` — original browser entry point
+- `assets/index-D9wqGt8m.js` — compiled original runtime
+- `assets/index-CqK05b1a.css` — original styling
+- `assets/city-Cwog6g1X.js`, `assets/elevated-DSxnYlI1.js`, `assets/data-BShRbP5B.js`, and `assets/devProvider-BNdltIcC.js` — supporting modules
+- `assets/miami/` — map data and tiles
+- `assets/city/`, `assets/humans/`, `assets/characters/`, and `assets/audio/` — original asset libraries
 
-This project will focus on non-violent open-world systems: exploration, walking, driving, traffic, shops, delivery/taxi-style jobs, photography, property, customisation, sports/recreation, achievements and progression. We will not build or extend weapon operation, combat, violent crime or realistic injury systems. Original files are preserved in the baseline branch; future changes should not add or improve those systems.
+The original distribution is prebuilt. The creator's original editable source tree and build pipeline are not included in this archive.
+
+## Edition scope
+
+This fork will be developed as a non-violent city exploration and lifestyle edition. Work will focus on city exploration, walking, civilian driving, traffic, shops, delivery and taxi-style jobs, photography, recreation, properties, vehicle ownership and cosmetic customisation, achievements, and persistent progression.
+
+Do not add, improve, document, expose, or deploy weapon operation, combat, violent crime, realistic injury, or other harmful gameplay systems. Do not publish an unmodified build until the safe-edition review is complete.
 
 ## Architecture
 
-### Game frontend
-The existing browser game remains responsible for real-time rendering, input, animation, physics, map streaming, audio and moment-to-moment simulation. These tasks must not be routed through Apps Script on every frame.
+### Browser frontend
+The browser is responsible for rendering, input, animation, physics, map streaming, audio, NPC movement, vehicle movement and all frame-by-frame simulation. Do not route per-frame game operations through Apps Script.
 
 ### Static hosting
-GitHub Pages serves the original static application and assets. The initial deployment must be a baseline test with no gameplay changes, so we can prove the original fork runs before integrating extra features.
+The original game is a static HTML/CSS/JavaScript distribution with local assets. GitHub Pages is the intended host after the safe-edition review. Deployment is intentionally not enabled yet; first prepare and validate a safe public build.
 
 ### Apps Script backend
-Google Apps Script is reserved for occasional application requests:
-- player profile and account operations
+Google Apps Script handles occasional requests:
+- player profiles and authentication/session checks
 - cloud save/load
-- verified currency transactions
+- validated in-game currency transactions
 - owned vehicles and cosmetic configurations
 - owned properties and saved customisation
 - mission/challenge completion records
 - achievements and leaderboards
 
-The browser must never be trusted as the authority for a player's balance, ownership or rewards. The backend validates those changes.
+The browser is not authoritative for balances, ownership or rewards. The backend must validate all important state changes.
 
 ## Development stages
 
-1. Publish and test the untouched original build from this fork.
-2. Record browser errors and loading/network failures.
-3. Identify safe extension points in the compiled build without rewriting the game engine.
-4. Add a small frontend-to-Apps-Script service adapter.
-5. Create and test the player/database schema.
-6. Add profile and cloud save/load.
-7. Add validated economy and ownership records.
-8. Add garage, property, achievements, challenges and leaderboards.
-9. Add selected non-violent activities and polish.
-10. Test deployment, data integrity, browser compatibility and performance.
+1. Preserve the untouched original fork on `main`.
+2. Use this branch for the integration work.
+3. Validate static paths, file inventory, JS syntax and asset references.
+4. Define a safe non-violent frontend build and prevent excluded systems from being available in the published edition.
+5. Test the safe frontend on static hosting.
+6. Add a small frontend-to-Apps-Script service adapter.
+7. Create and test the player/database schema.
+8. Add player profiles and cloud save/load.
+9. Add validated economy, garages and property ownership.
+10. Add achievements, daily challenges, leaderboards and additional civilian activities.
+11. Test performance, data integrity, deployment and browser compatibility.
 
-## Important constraints
+## Hosting and deployment safety
 
-- The repository is a prebuilt distribution, not the original editable source/build project.
-- Do not replace the original renderer or city with a procedural demo.
-- Do not edit the original `main` branch. Work on `integration/clean-restart` until the change is verified.
-- Keep binary assets in the repository/static host; do not embed them in Apps Script source.
-- Do not send per-frame data to Apps Script.
-- Keep original creator attribution visible.
+No GitHub Pages deployment workflow is active in this branch yet. The unmodified original distribution must not be published as the new edition. Enable Pages only after the safe edition is prepared and reviewed.
+
+## Operational rules
+
+- Do not modify `main`; make changes on `integration/clean-restart`.
+- Keep original creator attribution.
+- Check individual third-party asset/dependency terms before redistribution.
+- Keep binary assets on static hosting, not inside Apps Script source.
+- Do not call Apps Script every animation frame.
+- Preserve the original rendering engine where compatible instead of replacing it with a procedural demo.
