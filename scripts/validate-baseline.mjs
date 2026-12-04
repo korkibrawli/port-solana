@@ -58,7 +58,7 @@ for (const relative of required) {
 const html = await readFile(path.join(root, "index.html"), "utf8");
 for (const match of html.matchAll(/(?:src|href)=["']([^"']+)["']/g)) {
   const value = match[1];
-  if (/^(https?:|data:|#|\\/\\/)/i.test(value)) continue;
+  if (/^(https?:|data:|#)/i.test(value) || value.startsWith("//")) continue;
   const local = value.split(/[?#]/, 1)[0];
   if (!local) continue;
   try {
@@ -111,12 +111,12 @@ for (const relative of [
 }
 
 const bridgeHtml = await readFile(path.join(root, "apps-script/Bridge.html"), "utf8");
-const scriptMatch = bridgeHtml.match(/<script>([\\s\\S]*?)<\\/script>/i);
+const scriptMatch = bridgeHtml.match(/<script>([\s\S]*?)<\/script>/i);
 if (!scriptMatch) {
   fail("Apps Script Bridge.html does not contain its client script.");
 } else {
   const bridgeScript = scriptMatch[1].replace(
-    /<\\?!=\\s*parentOriginJson\\s*\\?>/g,
+    /<\?!=\s*parentOriginJson\s*\?>/g,
     '"https://korkibrawli.github.io"'
   );
   checkJsSyntax("apps-script/Bridge.html client script", bridgeScript);
