@@ -22,9 +22,8 @@
 <body>
   <canvas id="game"></canvas>
   <div id="loading"><h1>PORT SOLANA</h1><p id="loadmsg">LOADING</p><div class="bar"><i id="loadbar"></i></div><div class="pct" id="loadpct">0%</div></div>
-    <script>
-    // When hosted under a sub-path (e.g. GitHub Pages /port-solana/), rewrite root-absolute '/assets/...'
-    // URLs used by the game code to the site's base path. No-op when served from the domain root.
+  <script>
+    // GitHub Pages sub-path support for original absolute /assets URLs.
     (function () {
       var base = new URL('.', location.href).pathname;
       if (base === '/') return;
@@ -45,5 +44,6 @@
       });
     })();
   </script>
+  <script src="./integration/bridge.js" defer></script>
 </body>
 </html>
