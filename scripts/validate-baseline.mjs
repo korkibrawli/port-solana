@@ -40,7 +40,7 @@ function checkJsSyntax(label, code) {
     encoding: "utf8"
   });
   if (result.status !== 0) {
-    fail(\`JavaScript syntax failed: \${label}\\n\${result.stderr}\`);
+    fail(`JavaScript syntax failed: ${label}\n${result.stderr}`);
   } else {
     console.log("OK syntax:", label);
   }
@@ -51,7 +51,7 @@ for (const relative of required) {
     await stat(path.join(root, relative));
     console.log("OK required:", relative);
   } catch {
-    fail(\`Missing required file: \${relative}\`);
+    fail(`Missing required file: ${relative}`);
   }
 }
 
@@ -65,7 +65,7 @@ for (const match of html.matchAll(/(?:src|href)=["']([^"']+)["']/g)) {
     await stat(path.join(root, local));
     console.log("OK local HTML reference:", local);
   } catch {
-    fail(\`HTML references a missing local file: \${local}\`);
+    fail(`HTML references a missing local file: ${local}`);
   }
 }
 
@@ -88,10 +88,10 @@ const jsonFiles = allAssets.filter(file => file.endsWith(".json"));
 for (const file of jsFiles) {
   const result = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
   if (result.status !== 0) {
-    fail(\`JavaScript syntax failed: \${path.relative(root, file)}\\n\${result.stderr}\`);
+    fail(`JavaScript syntax failed: ${path.relative(root, file)}\n${result.stderr}`);
   }
 }
-console.log(\`Checked \${jsFiles.length} original asset JavaScript files.\`);
+console.log(`Checked ${jsFiles.length} original asset JavaScript files.`);
 
 for (const relative of [
   "integration/config.js",
@@ -132,17 +132,17 @@ for (const relative of [
   try {
     JSON.parse(await readFile(path.join(root, relative), "utf8"));
   } catch (error) {
-    fail(\`Invalid JSON: \${relative} — \${error.message}\`);
+    fail(`Invalid JSON: ${relative} — ${error.message}`);
   }
 }
 for (const file of jsonFiles) {
   try {
     JSON.parse(await readFile(file, "utf8"));
   } catch (error) {
-    fail(\`Invalid JSON: \${path.relative(root, file)} — \${error.message}\`);
+    fail(`Invalid JSON: ${path.relative(root, file)} — ${error.message}`);
   }
 }
-console.log(\`Parsed \${jsonFiles.length + 5} original and Apps Script JSON files.\`);
+console.log(`Parsed ${jsonFiles.length + 5} original and Apps Script JSON files.`);
 
 if (process.exitCode) {
   console.error("Baseline validation FAILED.");
