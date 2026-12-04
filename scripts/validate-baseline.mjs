@@ -1,0 +1,86 @@
+import { readdir, readFile, stat } from "node:fs/promises";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+
+const root = process.cwd();
+const required = [
+  "index.html",
+  ".nojekyll",
+  "assets/index-D9wqGt8m.js",
+  "assets/index-CqK05b1a.css",
+  "assets/city-Cwog6g1X.js",
+  "assets/elevated-DSxnYlI1.js",
+  "assets/data-BShRbP5B.js",
+  "assets/devProvider-BNdltIcC.js",
+  "assets/miami/manifest.json",
+  "assets/miami/map.json",
+  "assets/miami/roadgraph.json",
+  "assets/miami/tiles.bundle.json",
+];
+
+function fail(message) {
+  console.error("FAIL:", message);
+  process.exitCode = 1;
+}
+
+for (const relative of required) {
+  try {
+    await stat(path.join(root, relative));
+    console.log("OK required:", relative);
+  } catch {
+    fail(`Missing required file: ${relative}`);
+  }
+}
+
+const html = await readFile(path.join(root, "index.html"), "utf8");
+for (const match of html.matchAll(/(?:src|href)=["']([^"']+)["']/g)) {
+  const value = match[1];
+  if (/^(https?:|data:|#|\/\/)/i.test(value)) continue;
+  const local = value.split(/[?#]/, 1)[0];
+  if (!local) continue;
+  try {
+    await stat(path.join(root, local));
+    console.log("OK local HTML reference:", local);
+  } catch {
+    fail(`HTML references a missing local file: ${local}`);
+  }
+}
+
+const assets = path.join(root, "assets");
+async function walk(directory) {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const all = [];
+  for (const entry of entries) {
+    const absolute = path.join(directory, entry.name);
+    if (entry.isDirectory()) all.push(...await walk(absolute));
+    else all.push(absolute);
+  }
+  return all;
+}
+
+const allAssets = await walk(assets);
+const jsFiles = allAssets.filter(file => file.endsWith(".js"));
+const jsonFiles = allAssets.filter(file => file.endsWith(".json"));
+
+for (const file of jsFiles) {
+  const result = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
+  if (result.status !== 0) {
+    fail(`JavaScript syntax failed: ${path.relative(root, file)}\n${result.stderr}`);
+  }
+}
+console.log(`Checked ${jsFiles.length} JavaScript files.`);
+
+for (const file of jsonFiles) {
+  try {
+    JSON.parse(await readFile(file, "utf8"));
+  } catch (error) {
+    fail(`Invalid JSON: ${path.relative(root, file)} — ${error.message}`);
+  }
+}
+console.log(`Parsed ${jsonFiles.length} JSON files.`);
+
+if (process.exitCode) {
+  console.error("Baseline validation FAILED.");
+} else {
+  console.log("Baseline validation PASSED. This check does not publish the site.");
+}
