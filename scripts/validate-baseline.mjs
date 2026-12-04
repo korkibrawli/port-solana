@@ -6,6 +6,8 @@ const root = process.cwd();
 const required = [
   "index.html",
   ".nojekyll",
+  "integration/bridge.js",
+  "scripts/test-bridge.mjs",
   "assets/index-D9wqGt8m.js",
   "assets/index-CqK05b1a.css",
   "assets/city-Cwog6g1X.js",
@@ -62,13 +64,13 @@ const allAssets = await walk(assets);
 const jsFiles = allAssets.filter(file => file.endsWith(".js"));
 const jsonFiles = allAssets.filter(file => file.endsWith(".json"));
 
-for (const file of jsFiles) {
+for (const file of [...jsFiles, path.join(root, "integration/bridge.js")]) {
   const result = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
   if (result.status !== 0) {
     fail(`JavaScript syntax failed: ${path.relative(root, file)}\n${result.stderr}`);
   }
 }
-console.log(`Checked ${jsFiles.length} JavaScript files.`);
+console.log(`Checked ${jsFiles.length + 1} JavaScript files, including the integration bridge.`);
 
 for (const file of jsonFiles) {
   try {
