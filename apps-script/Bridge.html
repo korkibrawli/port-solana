@@ -1,0 +1,96 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PORT SOLANA Data Bridge</title>
+</head>
+<body>
+<script>
+(function () {
+  "use strict";
+
+  var CHANNEL = "PORT_SOLANA_DATA_BRIDGE_V1";
+  var PARENT_ORIGIN = <?!= parentOriginJson ?>;
+  var allowedActions = {
+    ping: true,
+    register: true,
+    login: true,
+    logout: true,
+    profile: true,
+    load: true,
+    save: true
+  };
+
+  function send(message) {
+    window.parent.postMessage(message, PARENT_ORIGIN);
+  }
+
+  function run(action, payload, id) {
+    var runner = google.script.run
+      .withSuccessHandler(function (data) {
+        send({
+          channel: CHANNEL,
+          type: "response",
+          id: id,
+          ok: true,
+          data: data
+        });
+      })
+      .withFailureHandler(function (error) {
+        send({
+          channel: CHANNEL,
+          type: "response",
+          id: id,
+          ok: false,
+          error: error && error.message
+            ? String(error.message).slice(0, 240)
+            : "The server request failed."
+        });
+      });
+
+    switch (action) {
+      case "ping": runner.apiPing(); break;
+      case "register": runner.apiRegister(payload); break;
+      case "login": runner.apiLogin(payload); break;
+      case "logout": runner.apiLogout(payload); break;
+      case "profile": runner.apiGetProfile(payload); break;
+      case "load": runner.apiLoadPlayer(payload); break;
+      case "save": runner.apiSavePlayer(payload); break;
+      default:
+        send({
+          channel: CHANNEL,
+          type: "response",
+          id: id,
+          ok: false,
+          error: "Unsupported bridge action."
+        });
+    }
+  }
+
+  window.addEventListener("message", function (event) {
+    if (event.origin !== PARENT_ORIGIN || event.source !== window.parent) {
+      return;
+    }
+
+    var message = event.data;
+    if (!message || message.channel !== CHANNEL ||
+        message.type !== "request" ||
+        typeof message.id !== "string" ||
+        message.id.length > 100 ||
+        !allowedActions[message.action]) {
+      return;
+    }
+
+    run(message.action, message.payload || {}, message.id);
+  });
+
+  send({
+    channel: CHANNEL,
+    type: "ready",
+    version: "1.0.0"
+  });
+})();
+</script>
+</body>
+</html>
