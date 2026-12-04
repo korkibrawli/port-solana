@@ -24,8 +24,11 @@ jobs:
         with:
           node-version: 22
 
-      - name: Validate original project files
+      - name: Validate original project and backend source
         run: node scripts/validate-baseline.mjs
 
       - name: Test local save bridge contract
         run: node scripts/test-bridge.mjs
+
+      - name: Test Apps Script cloud client protocol
+        run: node scripts/test-cloud-client.mjs
