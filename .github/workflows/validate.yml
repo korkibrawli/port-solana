@@ -26,3 +26,6 @@ jobs:
 
       - name: Validate original project files
         run: node scripts/validate-baseline.mjs
+
+      - name: Test local save bridge contract
+        run: node scripts/test-bridge.mjs
