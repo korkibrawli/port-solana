@@ -1,0 +1,28 @@
+name: Validate PORT SOLANA baseline
+
+on:
+  push:
+    branches:
+      - integration/clean-restart
+  pull_request:
+    branches:
+      - integration/clean-restart
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate original project files
+        run: node scripts/validate-baseline.mjs
