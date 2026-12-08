@@ -1,59 +1,41 @@
-# PORT SOLANA — Apps Script backend
+# PORT SOLANA — Apps Script web app
 
-These files are the first cloud-data backend for the original static game. They are stored here so the source is versioned with the game, but they must be copied into a separate Google Apps Script project.
+This folder now contains the first Apps Script-hosted compatibility shell. It is intentionally small: before migrating the full game, we must prove that the Apps Script web app loads, that WebGL is available inside its sandbox, and that original assets can be served from Google-controlled storage.
 
-## What is included
+## Active first-deployment files
 
-- \`Code.gs\` — iframe bridge entry point and allowed parent-origin check
-- \`Database.gs\` — private Google Sheets database setup
-- \`Accounts.gs\` — username/password registration, login and temporary sessions
-- \`PlayerData.gs\` — profile and validated cloud save/load
-- \`Bridge.html\` — hidden iframe message bridge
-- \`appsscript.json\` — Apps Script V8 manifest
-- \`README.md\` — setup instructions
+- `Code.gs` — `doGet()` serves the game page directly at the Apps Script web-app URL; `apiPing()` is a simple diagnostic endpoint.
+- `Index.html` — self-contained compatibility page; it checks WebGL and Web Audio without loading any external resources.
+- `appsscript.json` — Apps Script V8 manifest.
 
-## Privacy and security choices
+The files `Database.gs`, `Accounts.gs`, `PlayerData.gs` and `Bridge.html` are retained legacy experiments from the earlier hidden-iframe architecture. They are **not part of the active shell**, are not wired into the current entry point, and should not be copied into the first compatibility deployment.
 
-The first account version asks only for a username and password. It does not collect real names, email addresses, phone numbers or dates of birth.
+## Create the first test deployment
 
-Passwords are salted and repeatedly HMAC-SHA256 hashed; plain-text passwords are never written to the spreadsheet or logs. Sessions are temporary and stored in Apps Script CacheService. The initial cloud save accepts only world position, heading, camera, time and display settings.
-
-The initial save endpoint explicitly does not accept client-supplied money, inventory, item ownership, vehicle ownership, property ownership or rewards. Those require separate server-authoritative transaction functions.
-
-## Setup
-
-1. Open https://script.google.com and create a new standalone Apps Script project called \`PORT SOLANA Backend\`.
-2. Create Script files named \`Code\`, \`Database\`, \`Accounts\`, and \`PlayerData\`. Paste the matching \`.gs\` file contents from this folder.
-3. Create an HTML file named \`Bridge\` and paste \`Bridge.html\`.
-4. Open Project Settings and enable the manifest file (\`appsscript.json\`) if it is not already visible. Replace its contents with the manifest in this folder.
+1. Open https://script.google.com and create a new standalone Apps Script project named `PORT SOLANA`.
+2. Replace the default `Code.gs` contents with the complete contents of this folder's `Code.gs`.
+3. Add an HTML file named exactly `Index` and paste the complete contents of `Index.html`.
+4. In Project Settings, enable the manifest file if it is hidden. Replace the manifest with this folder's `appsscript.json`.
 5. Save the project.
-6. Select \`setupPortSolanaDatabase\` in the function picker and click Run. Review the Google authorization prompt and allow spreadsheet creation. The function creates a private spreadsheet and the required tabs.
-7. Deploy > New deployment > Web app. Execute as **Me**. For this public game bridge, set access to **Anyone** if that option is available on your account. The app itself still requires its own username/password session. If the account's deployment options do not allow anonymous access, stop and tell us what options are shown.
-8. Copy the deployed web app URL ending in \`/exec\`.
-9. In the game repository, open \`integration/config.js\` and replace the empty \`appsScriptUrl\` value with that URL.
-10. Commit the configuration. The game integration can then connect to the backend.
+6. Select `doGet` in the function picker only if needed for a local editor test; the normal web-app entry is invoked by deployment.
+7. Choose Deploy → New deployment → Web app.
+8. Set **Execute as** to **Me**. Set access to the narrowest option that still lets the intended test browser open the app; if an Anyone option is offered and this is only a test shell, it may be used for this test URL.
+9. Deploy, authorize the app when prompted, and open the generated URL ending in `/exec`.
 
-## Important test order
+## What a successful first test proves
 
-- First run \`setupPortSolanaDatabase\` once.
-- Then open the web app URL directly with the correct parent origin query string only after the static game host is available.
-- Test the bridge ping before attempting registration.
-- Test registration with a new game-only username and a unique password.
-- Test logout and login.
-- Test saving and loading a position.
-- Never use a personal or reused password for a game account.
+- The Google Apps Script web-app URL serves our HTML file.
+- The page's JavaScript executes in the HTML Service environment.
+- The browser reports whether WebGL and Web Audio APIs are available.
 
-## Parent origins
+It does **not** prove the original 3D game or its asset library works yet. The next step after this shell test is a small asset-delivery experiment using one representative original file. We will not upload or package the full asset library until that experiment succeeds.
 
-The current allowlist in \`Code.gs\` includes:
-- \`https://korkibrawli.github.io\`
-- \`http://localhost:8000\`
-- \`http://127.0.0.1:8000\`
+## Important architecture rules
 
-Only add an origin you control. Do not use a wildcard.
-
-## Architecture note
-
-Google Apps Script HTML Service runs inside an iframe sandbox. This project uses it only as a hidden message bridge; the main 3D game remains the top-level static site so its camera and input are not nested inside Apps Script's iframe sandbox. The bridge uses \`HtmlService.XFrameOptionsMode.ALLOWALL\` and validates the exact parent origin plus the browser message source.
-
-Apps Script calls are asynchronous and are used only for discrete save/account requests, never for animation frames.
+- Apps Script is the only game entrypoint and backend.
+- Browser-side JavaScript owns the frame loop and real-time simulation.
+- Never call Apps Script on every animation frame.
+- No GitHub Pages, external CDNs, third-party web hosts or external runtime modules.
+- Do not assume pointer lock is available inside HTML Service; test actual input behavior in the deployed sandbox.
+- Preserve the original game's visual assets and renderer wherever compatible. This shell is only a deployment test, not the finished game's visual design.
+- Keep the Apps Script project private to the owner where possible; do not put secrets or private Drive links in client HTML.
