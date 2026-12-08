@@ -1,57 +1,134 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-  <meta name="theme-color" content="#11131b">
-  <title>PORT SOLANA</title>
-  <style>
-    :root { color-scheme: dark; font-family: Arial, Helvetica, sans-serif; }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; width: 100%; min-height: 100%; background: #10121a; color: #f5f5f7; }
-    body { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
-    main { width: min(760px, 100%); }
-    .eyebrow { color: #ff986e; letter-spacing: .24em; font-size: 11px; font-weight: 700; }
-    h1 { margin: 12px 0 8px; font-size: clamp(38px, 8vw, 68px); font-style: italic; letter-spacing: -.045em; }
-    .sub { color: #aeb2c0; line-height: 1.6; }
-    .panel { margin-top: 28px; padding: 20px; border: 1px solid #343746; border-radius: 14px; background: #191c27; }
-    .row { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid #303341; }
-    .row:last-child { border-bottom: 0; }
-    .name { color: #b9bdc9; }
-    .value { font-weight: 700; text-align: right; }
-    .pending { color: #ffcc7a; }
-    .good { color: #83dfae; }
-    .note { margin-top: 20px; color: #9da2b1; font-size: 13px; line-height: 1.6; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0b1216">
+<title>PORT SOLANA — Asset Test</title>
+<style>
+:root{color-scheme:dark;font-family:Arial,Helvetica,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#0b1216;color:#f3f5f6}
+body{padding:26px;display:grid;place-items:center}
+main{width:min(960px,100%)}
+.kicker{font-size:11px;font-weight:800;letter-spacing:.24em;color:#8ae0c5}
+h1{font-size:clamp(30px,6vw,54px);margin:10px 0 4px;letter-spacing:-.04em}
+.sub{color:#aab6bd;line-height:1.55;margin:0 0 22px}
+.layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.8fr);gap:18px}
+.preview{min-height:420px;border:1px solid #34434a;border-radius:16px;overflow:hidden;background:radial-gradient(ellipse at 50% 80%,#1b4b48 0%,#10252a 45%,#0e161b 100%);position:relative}
+canvas{display:block;width:100%;height:420px}
+.overlay{position:absolute;left:16px;top:14px;font-size:11px;letter-spacing:.15em;color:#c4d5d8;text-transform:uppercase}
+.panel{border:1px solid #34434a;border-radius:16px;background:#141e23;padding:20px}
+.status{display:flex;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid #2b3940;font-size:14px}
+.status:last-of-type{border:0}
+.label{color:#aab6bd}.value{font-weight:800;text-align:right}
+.wait{color:#ffd28a}.good{color:#86e1b6}.bad{color:#ff9a91}
+.note{margin:18px 0 0;color:#9eacb3;font-size:12px;line-height:1.6}
+button{margin-top:18px;width:100%;border:0;border-radius:10px;background:#8ae0c5;color:#09211d;padding:13px 16px;font-weight:800;font-size:14px;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+@media(max-width:720px){body{padding:14px}.layout{grid-template-columns:1fr}.preview,canvas{min-height:320px;height:320px}}
+</style>
 </head>
 <body>
-  <main>
-    <div class="eyebrow">APPS SCRIPT WEB APP · COMPATIBILITY TEST</div>
-    <h1>PORT SOLANA</h1>
-    <div class="sub">The Apps Script-hosted application shell is running. This first build verifies the browser environment before the original city engine and asset library are connected.</div>
-    <section class="panel" aria-live="polite">
-      <div class="row"><span class="name">HTML Service</span><span class="value good" id="html">RUNNING</span></div>
-      <div class="row"><span class="name">WebGL renderer support</span><span class="value pending" id="webgl">CHECKING</span></div>
-      <div class="row"><span class="name">Web Audio support</span><span class="value pending" id="audio">CHECKING</span></div>
-      <div class="row"><span class="name">Screen size</span><span class="value" id="screen">—</span></div>
-      <div class="row"><span class="name">Runtime version</span><span class="value">0.1.0</span></div>
-    </section>
-    <p class="note">This is a compatibility shell, not the finished game. The next gate is proving that representative original map and art assets can be delivered from Google-controlled storage and loaded by the original renderer without external hosting.</p>
-  </main>
-  <script>
-    (function () {
-      var canvas = document.createElement("canvas");
-      var gl = null;
-      try { gl = canvas.getContext("webgl2") || canvas.getContext("webgl") || canvas.getContext("experimental-webgl"); } catch (e) {}
-      var webgl = document.getElementById("webgl");
-      webgl.textContent = gl ? "AVAILABLE" : "NOT AVAILABLE";
-      webgl.className = "value " + (gl ? "good" : "pending");
-      var audio = document.getElementById("audio");
-      var audioOK = !!(window.AudioContext || window.webkitAudioContext);
-      audio.textContent = audioOK ? "AVAILABLE" : "NOT AVAILABLE";
-      audio.className = "value " + (audioOK ? "good" : "pending");
-      document.getElementById("screen").textContent = window.innerWidth + " × " + window.innerHeight;
-    })();
-  </script>
+<main>
+<div class="kicker">PORT SOLANA · ORIGINAL ASSET PIPELINE</div>
+<h1>First 3D asset test</h1>
+<p class="sub">Loading a real model from the original project archive through Apps Script, then drawing it in the page's WebGL canvas. No external host or CDN is used.</p>
+<div class="layout">
+<section class="preview">
+<div class="overlay">Original city model · live WebGL preview</div>
+<canvas id="scene" aria-label="3D preview of an original city asset"></canvas>
+</section>
+<section class="panel" aria-live="polite">
+<div class="status"><span class="label">Apps Script RPC</span><span class="value wait" id="rpc">WAITING</span></div>
+<div class="status"><span class="label">Binary asset</span><span class="value wait" id="binary">WAITING</span></div>
+<div class="status"><span class="label">GLB structure</span><span class="value wait" id="glb">WAITING</span></div>
+<div class="status"><span class="label">WebGL draw</span><span class="value wait" id="draw">WAITING</span></div>
+<div class="status"><span class="label">File size</span><span class="value" id="size">—</span></div>
+<div class="status"><span class="label">Model geometry</span><span class="value" id="geometry">—</span></div>
+<button id="retry">RETRY ASSET TEST</button>
+<p class="note" id="detail">The test uses a small self-contained model from the original asset archive. It is a transport and rendering proof, not the full city yet.</p>
+</section>
+</div>
+</main>
+<script>
+(function(){
+"use strict";
+var canvas=document.getElementById("scene"),gl=null,drawCount=0,program=null,vertexBuffer=null,vertexCount=0,color=[0.17,0.84,0.72];
+var $=function(id){return document.getElementById(id)};
+function state(id,label,kind){$(id).textContent=label;$(id).className="value "+(kind||"")}
+function decodeBase64(s){var raw=atob(s),out=new Uint8Array(raw.length);for(var i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);return out}
+function readGlb(bytes){
+ var v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ if(bytes.length<20||v.getUint32(0,true)!==0x46546c67)throw new Error("GLB magic header is invalid.");
+ var version=v.getUint32(4,true),total=v.getUint32(8,true),jsonLength=v.getUint32(12,true),jsonType=v.getUint32(16,true);
+ if(version!==2||total!==bytes.length||jsonType!==0x4e4f534a)throw new Error("Unexpected GLB v2 container.");
+ var json=JSON.parse(new TextDecoder().decode(bytes.subarray(20,20+jsonLength)).replace(/\0+$/g,"").trim());
+ var binHeader=20+jsonLength,binLength=v.getUint32(binHeader,true),binType=v.getUint32(binHeader+4,true);
+ if(binType!==0x004e4942)throw new Error("GLB binary chunk is missing.");
+ var binStart=binHeader+8,bin=bytes.subarray(binStart,binStart+binLength);
+ var prim=json.meshes[0].primitives[0],pa=json.accessors[prim.attributes.POSITION],na=json.accessors[prim.attributes.NORMAL],ia=json.accessors[prim.indices];
+ function viewFor(a){var bv=json.bufferViews[a.bufferView];return{offset:bv.byteOffset||0,stride:bv.byteStride||0}}
+ var pv=viewFor(pa),nv=viewFor(na),iv=viewFor(ia);
+ function floatAccessor(a,p){var stride=p.stride||12,base=p.offset+(a.byteOffset||0),result=new Float32Array(a.count*3),dv=new DataView(bin.buffer,bin.byteOffset,bin.byteLength);for(var i=0;i<a.count;i++)for(var k=0;k<3;k++)result[i*3+k]=dv.getFloat32(base+i*stride+k*4,true);return result}
+ var positions=floatAccessor(pa,pv),normals=floatAccessor(na,nv);
+ var ibase=iv.offset+(ia.byteOffset||0),indices=new Uint32Array(ia.count),dvi=new DataView(bin.buffer,bin.byteOffset,bin.byteLength);
+ for(var n=0;n<ia.count;n++){if(ia.componentType===5125)indices[n]=dvi.getUint32(ibase+n*4,true);else if(ia.componentType===5123)indices[n]=dvi.getUint16(ibase+n*2,true);else if(ia.componentType===5121)indices[n]=dvi.getUint8(ibase+n);else throw new Error("Unsupported index format.")}
+ var expanded=new Float32Array(indices.length*6);
+ for(var j=0;j<indices.length;j++){var ix=indices[j];for(var c=0;c<3;c++){expanded[j*6+c]=positions[ix*3+c];expanded[j*6+3+c]=normals[ix*3+c]}}
+ var mat=json.materials&&json.materials[prim.material||0],factor=mat&&mat.pbrMetallicRoughness&&mat.pbrMetallicRoughness.baseColorFactor;
+ if(factor)color=factor.slice(0,3);
+ return{vertices:expanded,count:indices.length,points:pa.count,triangles:indices.length/3,version:version};
+}
+function compile(type,source){var sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh)||"Shader compilation failed.");return sh}
+function setupRenderer(model){
+ gl=canvas.getContext("webgl2",{antialias:true,alpha:false})||canvas.getContext("webgl",{antialias:true,alpha:false});
+ if(!gl)throw new Error("WebGL context could not be created.");
+ var vs="attribute vec3 aPosition;attribute vec3 aNormal;uniform mat4 uMvp;uniform mat4 uModel;varying vec3 vNormal;void main(){vec3 p=aPosition*2.7;p.y-=0.05*2.7;gl_Position=uMvp*vec4(p,1.0);vNormal=mat3(uModel)*aNormal;}";
+ var fs="precision mediump float;varying vec3 vNormal;uniform vec3 uColor;void main(){vec3 n=normalize(vNormal);vec3 light=normalize(vec3(-0.45,0.82,0.55));float d=max(dot(n,light),0.0);float shade=0.42+0.72*d;gl_FragColor=vec4(uColor*shade,1.0);}";
+ program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,vs));gl.attachShader(program,compile(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program)||"Shader link failed.");
+ gl.useProgram(program);vertexBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vertexBuffer);gl.bufferData(gl.ARRAY_BUFFER,model.vertices,gl.STATIC_DRAW);
+ var stride=24,pos=gl.getAttribLocation(program,"aPosition"),norm=gl.getAttribLocation(program,"aNormal");
+ gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,stride,0);
+ gl.enableVertexAttribArray(norm);gl.vertexAttribPointer(norm,3,gl.FLOAT,false,stride,12);
+ vertexCount=model.count;gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
+ $("geometry").textContent=model.points+" verts · "+model.triangles+" tris";
+}
+function identity(){var m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m}
+function multiply(a,b){var o=new Float32Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
+function perspective(fovy,aspect,near,far){var f=1/Math.tan(fovy/2),nf=1/(near-far),m=new Float32Array(16);m[0]=f/aspect;m[5]=f;m[10]=(far+near)*nf;m[11]=-1;m[14]=2*far*near*nf;return m}
+function lookAt(e,c,u){var z=[e[0]-c[0],e[1]-c[1],e[2]-c[2]],l=Math.hypot.apply(null,z);z=z.map(x=>x/l);var x=[u[1]*z[2]-u[2]*z[1],u[2]*z[0]-u[0]*z[2],u[0]*z[1]-u[1]*z[0]];l=Math.hypot.apply(null,x);x=x.map(q=>q/l);var y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];var m=identity();m[0]=x[0];m[1]=y[0];m[2]=z[0];m[4]=x[1];m[5]=y[1];m[6]=z[1];m[8]=x[2];m[9]=y[2];m[10]=z[2];m[12]=-(x[0]*e[0]+x[1]*e[1]+x[2]*e[2]);m[13]=-(y[0]*e[0]+y[1]*e[1]+y[2]*e[2]);m[14]=-(z[0]*e[0]+z[1]*e[1]+z[2]*e[2]);return m}
+function render(t){
+ if(!gl||!program)return;
+ var rect=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.floor(rect.width*dpr)),h=Math.max(1,Math.floor(rect.height*dpr));
+ if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+ gl.viewport(0,0,w,h);gl.clearColor(.035,.065,.075,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ var a=t*.00035,c=Math.cos(a),s=Math.sin(a),model=identity();
+ model[0]=c*2.7;model[2]=-s*2.7;model[5]=2.7;model[8]=s*2.7;model[10]=c*2.7;model[13]=-.135;
+ var view=lookAt([.62,.48,.84],[0,.18,0],[0,1,0]),proj=perspective(Math.PI/4,w/h,.01,30),mvp=multiply(proj,multiply(view,model));
+ gl.useProgram(program);gl.uniformMatrix4fv(gl.getUniformLocation(program,"uMvp"),false,mvp);gl.uniformMatrix4fv(gl.getUniformLocation(program,"uModel"),false,model);gl.uniform3fv(gl.getUniformLocation(program,"uColor"),color);gl.drawArrays(gl.TRIANGLES,0,vertexCount);
+ requestAnimationFrame(render);
+}
+function run(){
+ $("retry").disabled=true;state("rpc","REQUESTING","wait");state("binary","WAITING","wait");state("glb","WAITING","wait");state("draw","WAITING","wait");
+ $("detail").textContent="Requesting the original model from the Apps Script server…";
+ google.script.run.withSuccessHandler(function(payload){
+  try{
+   state("rpc","CONNECTED","good");
+   if(!payload||!payload.ok||payload.encoding!=="base64")throw new Error("Asset endpoint returned an unexpected response.");
+   var bytes=decodeBase64(payload.data);if(bytes.length!==payload.byteLength)throw new Error("Transferred file size does not match the server manifest.");
+   state("binary","RECEIVED · "+bytes.length.toLocaleString()+" BYTES","good");$("size").textContent=bytes.length.toLocaleString()+" bytes";
+   var model=readGlb(bytes);state("glb","VALID GLB v"+model.version,"good");
+   setupRenderer(model);state("draw","RENDERING","good");$("detail").textContent=payload.name+" loaded from Apps Script. The original GLB geometry is now being drawn directly by WebGL.";
+   requestAnimationFrame(render);
+  }catch(e){state("draw","FAILED","bad");$("detail").textContent=e.message;console.error(e)}
+  $("retry").disabled=false;
+ }).withFailureHandler(function(e){state("rpc","FAILED","bad");$("detail").textContent=e&&e.message?e.message:"Apps Script asset request failed.";$("retry").disabled=false}).apiGetTestAsset();
+}
+$("retry").addEventListener("click",run);
+run();
+})();
+</script>
 </body>
 </html>
