@@ -1,4 +1,4 @@
-name: Validate PORT SOLANA baseline
+name: Validate PORT SOLANA Apps Script shell
 
 on:
   push:
@@ -24,11 +24,5 @@ jobs:
         with:
           node-version: 22
 
-      - name: Validate original project and backend source
+      - name: Validate Apps Script entry point and compatibility shell
         run: node scripts/validate-baseline.mjs
-
-      - name: Test local save bridge contract
-        run: node scripts/test-bridge.mjs
-
-      - name: Test Apps Script cloud client protocol
-        run: node scripts/test-cloud-client.mjs
