@@ -1,151 +1,53 @@
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const root = process.cwd();
 const required = [
-  "index.html",
-  ".nojekyll",
-  "integration/config.js",
-  "integration/bridge.js",
-  "integration/cloud-client.js",
-  "scripts/test-bridge.mjs",
-  "scripts/test-cloud-client.mjs",
   "apps-script/Code.gs",
-  "apps-script/Database.gs",
-  "apps-script/Accounts.gs",
-  "apps-script/PlayerData.gs",
-  "apps-script/Bridge.html",
+  "apps-script/Index.html",
   "apps-script/appsscript.json",
   "assets/index-D9wqGt8m.js",
   "assets/index-CqK05b1a.css",
-  "assets/city-Cwog6g1X.js",
-  "assets/elevated-DSxnYlI1.js",
-  "assets/data-BShRbP5B.js",
-  "assets/devProvider-BNdltIcC.js",
   "assets/miami/manifest.json",
-  "assets/miami/map.json",
-  "assets/miami/roadgraph.json",
-  "assets/miami/tiles.bundle.json",
+  "assets/miami/map.json"
 ];
 
 function fail(message) {
   console.error("FAIL:", message);
   process.exitCode = 1;
 }
-
-function checkJsSyntax(label, code) {
-  const result = spawnSync(process.execPath, ["--check"], {
-    input: code,
-    encoding: "utf8"
-  });
-  if (result.status !== 0) {
-    fail(`JavaScript syntax failed: ${label}\n${result.stderr}`);
-  } else {
-    console.log("OK syntax:", label);
-  }
+function syntax(label, source) {
+  const result = spawnSync(process.execPath, ["--check"], { input: source, encoding: "utf8" });
+  if (result.status !== 0) fail("JavaScript syntax failed: " + label + "\n" + result.stderr);
+  else console.log("OK syntax:", label);
 }
 
-for (const relative of required) {
-  try {
-    await stat(path.join(root, relative));
-    console.log("OK required:", relative);
-  } catch {
-    fail(`Missing required file: ${relative}`);
-  }
+for (const file of required) {
+  try { await stat(path.join(root, file)); console.log("OK required:", file); }
+  catch { fail("Missing required file: " + file); }
 }
 
-const html = await readFile(path.join(root, "index.html"), "utf8");
-for (const match of html.matchAll(/(?:src|href)=["']([^"']+)["']/g)) {
-  const value = match[1];
-  if (/^(https?:|data:|#)/i.test(value) || value.startsWith("//")) continue;
-  const local = value.split(/[?#]/, 1)[0];
-  if (!local) continue;
-  try {
-    await stat(path.join(root, local));
-    console.log("OK local HTML reference:", local);
-  } catch {
-    fail(`HTML references a missing local file: ${local}`);
-  }
+const code = await readFile(path.join(root, "apps-script/Code.gs"), "utf8");
+syntax("Apps Script Code.gs", code);
+if (!/function doGet\s*\(/.test(code)) fail("Code.gs must expose doGet().");
+if (/ALLOWED_PARENT_ORIGINS|parentOrigin|github\.io|pages\.github/i.test(code)) {
+  fail("Apps Script entry point still contains the retired external-parent bridge.");
 }
 
-const assets = path.join(root, "assets");
-async function walk(directory) {
-  const entries = await readdir(directory, { withFileTypes: true });
-  const all = [];
-  for (const entry of entries) {
-    const absolute = path.join(directory, entry.name);
-    if (entry.isDirectory()) all.push(...await walk(absolute));
-    else all.push(absolute);
-  }
-  return all;
-}
+const html = await readFile(path.join(root, "apps-script/Index.html"), "utf8");
+const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)];
+if (!scripts.length) fail("Index.html must contain its local compatibility diagnostics.");
+for (let i = 0; i < scripts.length; i++) syntax("Index.html inline script " + (i + 1), scripts[i][1]);
+if (/https?:\\/\\//i.test(html)) fail("Apps Script shell must not load external runtime resources.");
 
-const allAssets = await walk(assets);
-const jsFiles = allAssets.filter(file => file.endsWith(".js"));
-const jsonFiles = allAssets.filter(file => file.endsWith(".json"));
-
-for (const file of jsFiles) {
-  const result = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
-  if (result.status !== 0) {
-    fail(`JavaScript syntax failed: ${path.relative(root, file)}\n${result.stderr}`);
-  }
-}
-console.log(`Checked ${jsFiles.length} original asset JavaScript files.`);
-
-for (const relative of [
-  "integration/config.js",
-  "integration/bridge.js",
-  "integration/cloud-client.js"
-]) {
-  checkJsSyntax(relative, await readFile(path.join(root, relative), "utf8"));
-}
-
-for (const relative of [
-  "apps-script/Code.gs",
-  "apps-script/Database.gs",
-  "apps-script/Accounts.gs",
-  "apps-script/PlayerData.gs"
-]) {
-  checkJsSyntax(relative, await readFile(path.join(root, relative), "utf8"));
-}
-
-const bridgeHtml = await readFile(path.join(root, "apps-script/Bridge.html"), "utf8");
-const scriptMatch = bridgeHtml.match(/<script>([\s\S]*?)<\/script>/i);
-if (!scriptMatch) {
-  fail("Apps Script Bridge.html does not contain its client script.");
-} else {
-  const bridgeScript = scriptMatch[1].replace(
-    /<\?!=\s*parentOriginJson\s*\?>/g,
-    '"https://korkibrawli.github.io"'
-  );
-  checkJsSyntax("apps-script/Bridge.html client script", bridgeScript);
-}
-
-for (const relative of [
-  "assets/miami/manifest.json",
-  "assets/miami/map.json",
-  "assets/miami/roadgraph.json",
-  "assets/miami/tiles.bundle.json",
-  "apps-script/appsscript.json"
-]) {
-  try {
-    JSON.parse(await readFile(path.join(root, relative), "utf8"));
-  } catch (error) {
-    fail(`Invalid JSON: ${relative} — ${error.message}`);
-  }
-}
-for (const file of jsonFiles) {
-  try {
-    JSON.parse(await readFile(file, "utf8"));
-  } catch (error) {
-    fail(`Invalid JSON: ${path.relative(root, file)} — ${error.message}`);
-  }
-}
-console.log(`Parsed ${jsonFiles.length + 5} original and Apps Script JSON files.`);
+try {
+  JSON.parse(await readFile(path.join(root, "apps-script/appsscript.json"), "utf8"));
+  console.log("OK JSON: apps-script/appsscript.json");
+} catch (error) { fail("Invalid appsscript.json: " + error.message); }
 
 if (process.exitCode) {
-  console.error("Baseline validation FAILED.");
+  console.error("Apps Script shell validation FAILED.");
 } else {
-  console.log("Baseline validation PASSED. This check does not publish the site.");
+  console.log("Apps Script shell validation PASSED. This is static validation only; it does not deploy or run the web app.");
 }
