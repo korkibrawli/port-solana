@@ -36,10 +36,10 @@ if (/ALLOWED_PARENT_ORIGINS|parentOrigin|github\.io|pages\.github/i.test(code)) 
 }
 
 const html = await readFile(path.join(root, "apps-script/Index.html"), "utf8");
-const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)];
+const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
 if (!scripts.length) fail("Index.html must contain its local compatibility diagnostics.");
 for (let i = 0; i < scripts.length; i++) syntax("Index.html inline script " + (i + 1), scripts[i][1]);
-if (/https?:\\/\\//i.test(html)) fail("Apps Script shell must not load external runtime resources.");
+if (/https?:\/\//i.test(html)) fail("Apps Script shell must not load external runtime resources.");
 
 try {
   JSON.parse(await readFile(path.join(root, "apps-script/appsscript.json"), "utf8"));
