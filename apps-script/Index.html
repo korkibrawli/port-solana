@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#11131b">
+  <title>PORT SOLANA</title>
+  <style>
+    :root { color-scheme: dark; font-family: Arial, Helvetica, sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; min-height: 100%; background: #10121a; color: #f5f5f7; }
+    body { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    main { width: min(760px, 100%); }
+    .eyebrow { color: #ff986e; letter-spacing: .24em; font-size: 11px; font-weight: 700; }
+    h1 { margin: 12px 0 8px; font-size: clamp(38px, 8vw, 68px); font-style: italic; letter-spacing: -.045em; }
+    .sub { color: #aeb2c0; line-height: 1.6; }
+    .panel { margin-top: 28px; padding: 20px; border: 1px solid #343746; border-radius: 14px; background: #191c27; }
+    .row { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid #303341; }
+    .row:last-child { border-bottom: 0; }
+    .name { color: #b9bdc9; }
+    .value { font-weight: 700; text-align: right; }
+    .pending { color: #ffcc7a; }
+    .good { color: #83dfae; }
+    .note { margin-top: 20px; color: #9da2b1; font-size: 13px; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="eyebrow">APPS SCRIPT WEB APP · COMPATIBILITY TEST</div>
+    <h1>PORT SOLANA</h1>
+    <div class="sub">The Apps Script-hosted application shell is running. This first build verifies the browser environment before the original city engine and asset library are connected.</div>
+    <section class="panel" aria-live="polite">
+      <div class="row"><span class="name">HTML Service</span><span class="value good" id="html">RUNNING</span></div>
+      <div class="row"><span class="name">WebGL renderer support</span><span class="value pending" id="webgl">CHECKING</span></div>
+      <div class="row"><span class="name">Web Audio support</span><span class="value pending" id="audio">CHECKING</span></div>
+      <div class="row"><span class="name">Screen size</span><span class="value" id="screen">—</span></div>
+      <div class="row"><span class="name">Runtime version</span><span class="value">0.1.0</span></div>
+    </section>
+    <p class="note">This is a compatibility shell, not the finished game. The next gate is proving that representative original map and art assets can be delivered from Google-controlled storage and loaded by the original renderer without external hosting.</p>
+  </main>
+  <script>
+    (function () {
+      var canvas = document.createElement("canvas");
+      var gl = null;
+      try { gl = canvas.getContext("webgl2") || canvas.getContext("webgl") || canvas.getContext("experimental-webgl"); } catch (e) {}
+      var webgl = document.getElementById("webgl");
+      webgl.textContent = gl ? "AVAILABLE" : "NOT AVAILABLE";
+      webgl.className = "value " + (gl ? "good" : "pending");
+      var audio = document.getElementById("audio");
+      var audioOK = !!(window.AudioContext || window.webkitAudioContext);
+      audio.textContent = audioOK ? "AVAILABLE" : "NOT AVAILABLE";
+      audio.className = "value " + (audioOK ? "good" : "pending");
+      document.getElementById("screen").textContent = window.innerWidth + " × " + window.innerHeight;
+    })();
+  </script>
+</body>
+</html>
