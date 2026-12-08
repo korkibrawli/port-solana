@@ -84,7 +84,7 @@ function compile(type,source){var sh=gl.createShader(type);gl.shaderSource(sh,so
 function setupRenderer(model){
  gl=canvas.getContext("webgl2",{antialias:true,alpha:false})||canvas.getContext("webgl",{antialias:true,alpha:false});
  if(!gl)throw new Error("WebGL context could not be created.");
- var vs="attribute vec3 aPosition;attribute vec3 aNormal;uniform mat4 uMvp;uniform mat4 uModel;varying vec3 vNormal;void main(){vec3 p=aPosition*2.7;p.y-=0.05*2.7;gl_Position=uMvp*vec4(p,1.0);vNormal=mat3(uModel)*aNormal;}";
+ var vs="attribute vec3 aPosition;attribute vec3 aNormal;uniform mat4 uMvp;uniform mat4 uModel;varying vec3 vNormal;void main(){vec3 p=aPosition;p.y-=0.05;gl_Position=uMvp*vec4(p,1.0);vNormal=mat3(uModel)*aNormal;}";
  var fs="precision mediump float;varying vec3 vNormal;uniform vec3 uColor;void main(){vec3 n=normalize(vNormal);vec3 light=normalize(vec3(-0.45,0.82,0.55));float d=max(dot(n,light),0.0);float shade=0.42+0.72*d;gl_FragColor=vec4(uColor*shade,1.0);}";
  program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,vs));gl.attachShader(program,compile(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program)||"Shader link failed.");
