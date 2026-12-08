@@ -1,70 +1,106 @@
-# PORT SOLANA — Clean Restart Plan
+# PORT SOLANA — Apps Script-Only Restart Plan
 
-## Verified starting point
+## 1. Goal
 
-This is a fork of the original public distribution at https://github.com/silasedel/gta-day. The original game files and assets are preserved on this branch as reference material.
+Build PORT SOLANA as a visually rich open-city browser game launched from one Google Apps Script web-app URL. The target device permits Google Apps Script/Google services but blocks ordinary external website hosting. GitHub is for source control and development only.
 
-The fork was created by `korkibrawli` and this work happens on `integration/clean-restart`. The `main` branch remains the clean fork baseline.
+The original project is a fork of https://github.com/silasedel/gta-day. The original prebuilt files and assets are retained as reference material. The archive does not include the creator's original editable source tree or build pipeline.
 
-Key entry files:
-- `index.html` — original browser entry point
-- `assets/index-D9wqGt8m.js` — compiled original runtime
-- `assets/index-CqK05b1a.css` — original styling
-- `assets/city-Cwog6g1X.js`, `assets/elevated-DSxnYlI1.js`, `assets/data-BShRbP5B.js`, and `assets/devProvider-BNdltIcC.js` — supporting modules
-- `assets/miami/` — map data and tiles
-- `assets/city/`, `assets/humans/`, `assets/characters/`, and `assets/audio/` — original asset libraries
+## 2. Runtime boundary
 
-The original distribution is prebuilt. The creator's original editable source tree and build pipeline are not included in this archive.
+**The only runtime entrypoint is Google Apps Script HTML Service.**
 
-## Edition scope
+- `Code.gs` serves the game page and backend endpoints.
+- `Index.html` contains the client application and the in-browser runtime integration.
+- The browser performs rendering, input, animation, physics, audio, map streaming and NPC/vehicle simulation locally.
+- Apps Script handles occasional account, save and progression requests only.
+- Never call Apps Script every frame.
+- Do not depend on GitHub Pages, external CDNs, third-party web hosts, external module imports or remote runtime assets.
 
-This fork will be developed as a non-violent city exploration and lifestyle edition. Work will focus on city exploration, walking, civilian driving, traffic, shops, delivery and taxi-style jobs, photography, recreation, properties, vehicle ownership and cosmetic customisation, achievements, and persistent progression.
+Apps Script is not a real-time game server. Keep the simulation in the browser and make backend requests asynchronous and infrequent.
 
-Do not add, improve, document, expose, or deploy weapon operation, combat, violent crime, realistic injury, or other harmful gameplay systems. Do not publish an unmodified build until the safe-edition review is complete.
+## 3. Preserve the original game's quality
 
-## Architecture
+The source archive contains a prebuilt browser game, a large map and original art/audio libraries. Preserve the original renderer, map, models, textures, animations and sound wherever they can be made compatible with HTML Service. Do not replace the original environment with a low-detail procedural demo merely to get an early prototype running.
 
-### Browser frontend
-The browser is responsible for rendering, input, animation, physics, map streaming, audio, NPC movement, vehicle movement and all frame-by-frame simulation. Do not route per-frame game operations through Apps Script.
+The archive is a compiled distribution, not a complete editable source project. Any bundle changes must be deliberate, reproducible and validated. Do not claim the game has been runtime-tested until it has actually been opened and tested in the target Apps Script deployment.
 
-### Static hosting
-The original game is a static HTML/CSS/JavaScript distribution with local assets. GitHub Pages is the intended host after the safe-edition review. Deployment is intentionally not enabled yet; first prepare and validate a safe public build.
+## 4. Feature direction
 
-### Apps Script backend
-Google Apps Script handles occasional requests:
-- player profiles and authentication/session checks
+The edition focuses on a lively city and civilian gameplay:
+
+- open-city exploration and pedestrian movement
+- civilian vehicles, driving, traffic and garages
+- vehicle ownership and visual customisation
+- shops, services and city locations
+- delivery, taxi-style and other civilian jobs
+- exploration discoveries, photography and recreation
+- properties and customisable player spaces
+- player profiles, progression, achievements and leaderboards
+- NPC routines and ambient city activity
+- responsive menus and keyboard/touch-friendly controls
+
+Do not add or expose weapon functionality or combat systems.
+
+## 5. Apps Script compatibility gates
+
+Do not package the full asset archive until these tests pass:
+
+1. **HTML Service shell:** deploy a minimal `doGet()` page and verify it loads from the Apps Script web-app URL.
+2. **Client execution:** verify the client JavaScript runs inside the HTML Service sandbox without external scripts.
+3. **Original asset proof:** serve one small original image/model/JSON asset from Google-controlled storage and load it in the browser.
+4. **Binary/audio proof:** test representative texture, model and audio delivery, including MIME/data handling and size limits.
+5. **Map proof:** load a small original map region and verify paths and parsing.
+6. **Renderer proof:** initialise the original rendering stack in the sandbox and confirm WebGL/context behavior.
+7. **Input proof:** verify keyboard controls and a supported mouse/touch look interaction. Do not assume pointer lock is available inside the sandbox.
+8. **Performance proof:** measure initial load, memory use, asset requests and frame rate on the actual target device.
+
+If a gate fails, change the packaging/delivery design and repeat the small test. Do not build the full system on an unverified assumption.
+
+## 6. Backend design
+
+Use Apps Script for infrequent, validated operations:
+
+- account registration and login/session validation
+- player profile and preferences
 - cloud save/load
-- validated in-game currency transactions
-- owned vehicles and cosmetic configurations
-- owned properties and saved customisation
-- mission/challenge completion records
+- server-validated currency and progression updates
+- owned vehicles, cosmetic configurations and properties
+- job/challenge completion records
 - achievements and leaderboards
 
-The browser is not authoritative for balances, ownership or rewards. The backend must validate all important state changes.
+Treat all client values as untrusted. Validate identifiers, numeric ranges, ownership and allowed state transitions on the server. Never trust the browser to award currency or achievements.
 
-## Development stages
+Use a private Google Sheet for structured records if it meets the tested scale. Use Drive for private asset storage where appropriate. Do not expose private Drive files or secrets to the client.
 
-1. Preserve the untouched original fork on `main`.
-2. Use this branch for the integration work.
-3. Validate static paths, file inventory, JS syntax and asset references.
-4. Define a safe non-violent frontend build and prevent excluded systems from being available in the published edition.
-5. Test the safe frontend on static hosting.
-6. Add a small frontend-to-Apps-Script service adapter.
-7. Create and test the player/database schema.
-8. Add player profiles and cloud save/load.
-9. Add validated economy, garages and property ownership.
-10. Add achievements, daily challenges, leaderboards and additional civilian activities.
-11. Test performance, data integrity, deployment and browser compatibility.
+## 7. Repository structure and source of truth
 
-## Hosting and deployment safety
+- `main` remains the untouched fork baseline.
+- All development occurs on `integration/clean-restart`.
+- GitHub Actions may run static validation; passing CI is not proof of browser or Apps Script runtime compatibility.
+- Keep complete, replaceable Apps Script source files and document the exact deployment steps.
+- Keep original creator attribution and review third-party asset/dependency terms before redistribution.
 
-No GitHub Pages deployment workflow is active in this branch yet. The unmodified original distribution must not be published as the new edition. Enable Pages only after the safe edition is prepared and reviewed.
+## 8. Milestones
 
-## Operational rules
+1. Correct project documentation and lock the Apps Script-only runtime requirement.
+2. Inspect the original entry bundle and enumerate runtime asset requests.
+3. Build the minimal Apps Script shell.
+4. Prove original asset delivery with a tiny representative file.
+5. Prove the original renderer and a small map area inside HTML Service.
+6. Package and load the remaining original assets using the proven method.
+7. Integrate player input, movement, camera and city interactions.
+8. Add the Apps Script account and cloud-save backend.
+9. Add civilian activities, vehicles, garages, shops and properties.
+10. Add progression, achievements, leaderboards and performance testing.
+11. Deploy and verify the final Apps Script web app on the target device.
 
-- Do not modify `main`; make changes on `integration/clean-restart`.
-- Keep original creator attribution.
-- Check individual third-party asset/dependency terms before redistribution.
-- Keep binary assets on static hosting, not inside Apps Script source.
-- Do not call Apps Script every animation frame.
-- Preserve the original rendering engine where compatible instead of replacing it with a procedural demo.
+## 9. Honest status reporting
+
+Clearly distinguish:
+- static repository checks,
+- local browser tests,
+- Apps Script deployment tests,
+- tests on the user's actual target device.
+
+Never describe a static syntax check as a playable-game test. Never claim a feature works until it has been exercised in the relevant runtime.
