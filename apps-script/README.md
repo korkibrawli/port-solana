@@ -1,41 +1,48 @@
-# PORT SOLANA — Apps Script web app
+# PORT SOLANA — Apps Script Web App
 
-This folder now contains the first Apps Script-hosted compatibility shell. It is intentionally small: before migrating the full game, we must prove that the Apps Script web app loads, that WebGL is available inside its sandbox, and that original assets can be served from Google-controlled storage.
+This folder contains the active Apps Script-hosted game shell and the first original-asset delivery test.
 
-## Active first-deployment files
+## Active files
 
-- `Code.gs` — `doGet()` serves the game page directly at the Apps Script web-app URL; `apiPing()` is a simple diagnostic endpoint.
-- `Index.html` — self-contained compatibility page; it checks WebGL and Web Audio without loading any external resources.
+- `Code.gs` — `doGet()` serves `Index.html`; `apiPing()` is a diagnostic endpoint; `apiGetTestAsset()` serves one small original GLB binary as Base64 through the Apps Script RPC bridge.
+- `Index.html` — requests that asset via `google.script.run`, validates the GLB v2 container and draws its geometry with WebGL. It supports WebGL 2 and WebGL 1 shader syntax.
 - `appsscript.json` — Apps Script V8 manifest.
 
-The files `Database.gs`, `Accounts.gs`, `PlayerData.gs` and `Bridge.html` are retained legacy experiments from the earlier hidden-iframe architecture. They are **not part of the active shell**, are not wired into the current entry point, and should not be copied into the first compatibility deployment.
+The files `Database.gs`, `Accounts.gs`, `PlayerData.gs` and `Bridge.html` remain legacy experiments from an earlier hidden-iframe architecture. They are not loaded by the active app.
 
-## Create the first test deployment
+## Update the current deployment
 
-1. Open https://script.google.com and create a new standalone Apps Script project named `PORT SOLANA`.
-2. Replace the default `Code.gs` contents with the complete contents of this folder's `Code.gs`.
-3. Add an HTML file named exactly `Index` and paste the complete contents of `Index.html`.
-4. In Project Settings, enable the manifest file if it is hidden. Replace the manifest with this folder's `appsscript.json`.
-5. Save the project.
-6. Select `doGet` in the function picker only if needed for a local editor test; the normal web-app entry is invoked by deployment.
-7. Choose Deploy → New deployment → Web app.
-8. Set **Execute as** to **Me**. Set access to the narrowest option that still lets the intended test browser open the app; if an Anyone option is offered and this is only a test shell, it may be used for this test URL.
-9. Deploy, authorize the app when prompted, and open the generated URL ending in `/exec`.
+1. Open the existing Apps Script project.
+2. Replace the entire contents of `Code.gs` with this folder's current `Code.gs`.
+3. Replace the entire contents of the HTML file named `Index` with this folder's current `Index.html`.
+4. Save.
+5. Open Deploy → Manage deployments.
+6. Click the pencil icon for the existing web-app deployment.
+7. Choose **New version**, then click **Deploy**.
+8. Reload the existing web-app URL.
 
-## What a successful first test proves
+## Expected result
 
-- The Google Apps Script web-app URL serves our HTML file.
-- The page's JavaScript executes in the HTML Service environment.
-- The browser reports whether WebGL and Web Audio APIs are available.
+The page should show a rotating preview of the original `plant_bushLarge.glb` model, with these statuses:
 
-It does **not** prove the original 3D game or its asset library works yet. The next step after this shell test is a small asset-delivery experiment using one representative original file. We will not upload or package the full asset library until that experiment succeeds.
+- Apps Script RPC — CONNECTED
+- Binary asset — RECEIVED
+- GLB structure — VALID GLB v2
+- WebGL draw — RENDERING
 
-## Important architecture rules
+The model is a real 6,436-byte asset from the archived PORT SOLANA asset set. It is self-contained and has no texture dependencies. The small payload is embedded in Apps Script source only for this proof of transport. It is not the final architecture for the full asset library.
 
-- Apps Script is the only game entrypoint and backend.
-- Browser-side JavaScript owns the frame loop and real-time simulation.
-- Never call Apps Script on every animation frame.
-- No GitHub Pages, external CDNs, third-party web hosts or external runtime modules.
-- Do not assume pointer lock is available inside HTML Service; test actual input behavior in the deployed sandbox.
-- Preserve the original game's visual assets and renderer wherever compatible. This shell is only a deployment test, not the finished game's visual design.
-- Keep the Apps Script project private to the owner where possible; do not put secrets or private Drive links in client HTML.
+## What this proves—and what it does not
+
+A successful preview proves that an original binary model can travel from Apps Script to the HTML Service client and be drawn by WebGL without an external runtime host. It does not yet prove that the original full renderer, city map, textures, audio library or all 3D assets can be transferred at production scale.
+
+Next, the project must prove a Google Drive-backed asset catalogue and chunked delivery for larger files. Do not embed the whole 140+ MB asset pack in Apps Script source.
+
+## Architecture rules
+
+- The single Apps Script web-app URL is the runtime entrypoint.
+- The browser runs frame-by-frame rendering and simulation locally.
+- Apps Script is for page delivery and occasional data/asset requests, never per-frame calls.
+- No GitHub Pages, external CDNs, third-party hosts or remote runtime dependencies.
+- Preserve the original environment assets and renderer wherever compatible.
+- Test the actual deployed Apps Script sandbox; repository syntax checks are not browser tests.
