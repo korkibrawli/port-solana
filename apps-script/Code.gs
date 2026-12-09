@@ -518,3 +518,93 @@ function summarizeMiamiTileSchema() {
   Logger.log(JSON.stringify(result, null, 2));
   return result;
 }
+
+
+/** Compact recursive preview of JSON values for map-format inspection. */
+function compactMapValue_(value, depth) {
+  if (value === null) return null;
+  if (Array.isArray(value)) {
+    if (value.length && typeof value[0] === "number") {
+      return { type: "number[]", length: value.length, firstValues: value.slice(0, 36) };
+    }
+    return {
+      type: "array",
+      length: value.length,
+      samples: value.slice(0, 2).map(function(item) {
+        return depth < 2 ? compactMapValue_(item, depth + 1) : item;
+      })
+    };
+  }
+  if (typeof value === "object") {
+    const result = {};
+    Object.keys(value).slice(0, 18).forEach(function(key) {
+      result[key] = depth < 2 ? compactMapValue_(value[key], depth + 1) : value[key];
+    });
+    return result;
+  }
+  if (typeof value === "string" && value.length > 80) return value.substring(0, 80) + "…";
+  return value;
+}
+
+/**
+ * Inspects a few geographically central Miami tiles and exposes small samples
+ * of the actual coordinate arrays and feature records, not the whole map.
+ */
+function inspectMiamiTileGeometry() {
+  const root = DriveApp.getFolderById(PS_EXTRACTED_ASSET_FOLDER_ID);
+  const indexFiles = root.getFilesByName("PORT_SOLANA_ASSET_INDEX.json");
+  if (!indexFiles.hasNext()) throw new Error("Asset index not found. Build it first.");
+  const manifest = JSON.parse(indexFiles.next().getBlob().getDataAsString("UTF-8"));
+
+  const tiles = manifest.files.filter(function(item) {
+    return /^miami\/tiles\/-?\d+_-?\d+\.json$/i.test(item.path);
+  });
+  if (!tiles.length) throw new Error("No coordinate-named Miami tile JSON files found.");
+
+  const coords = tiles.map(function(item) {
+    const match = item.path.match(/\/(-?\d+)_(-?\d+)\.json$/);
+    return { item: item, i: Number(match[1]), j: Number(match[2]) };
+  });
+  const minI = Math.min.apply(null, coords.map(function(c) { return c.i; }));
+  const maxI = Math.max.apply(null, coords.map(function(c) { return c.i; }));
+  const minJ = Math.min.apply(null, coords.map(function(c) { return c.j; }));
+  const maxJ = Math.max.apply(null, coords.map(function(c) { return c.j; }));
+  const centerI = (minI + maxI) / 2;
+  const centerJ = (minJ + maxJ) / 2;
+
+  coords.sort(function(a, b) {
+    const da = Math.pow(a.i - centerI, 2) + Math.pow(a.j - centerJ, 2);
+    const db = Math.pow(b.i - centerI, 2) + Math.pow(b.j - centerJ, 2);
+    return da - db;
+  });
+
+  const samples = coords.slice(0, 3).map(function(entry) {
+    const tile = JSON.parse(DriveApp.getFileById(entry.item.id).getBlob().getDataAsString("UTF-8"));
+    const fields = {};
+    Object.keys(tile).forEach(function(key) {
+      const value = tile[key];
+      fields[key] = {
+        type: Array.isArray(value) ? "array" : typeof value,
+        length: Array.isArray(value) ? value.length : undefined,
+        sample: compactMapValue_(value, 0)
+      };
+    });
+    return {
+      path: entry.item.path,
+      bytes: entry.item.bytes,
+      coordinate: { i: entry.i, j: entry.j },
+      origin: { x0: tile.x0, z0: tile.z0 },
+      fields: fields
+    };
+  });
+
+  const result = {
+    ok: true,
+    tileCount: tiles.length,
+    coordinateBounds: { minI: minI, maxI: maxI, minJ: minJ, maxJ: maxJ },
+    approximateCenter: { i: centerI, j: centerJ },
+    samples: samples
+  };
+  Logger.log(JSON.stringify(result, null, 2));
+  return result;
+}
