@@ -66,3 +66,79 @@ function apiGetDriveAssetInfo() {
     };
   }
 }
+
+
+/**
+ * First-pass archive inventory. Does not send archive contents to the browser.
+ * Creates/updates a compact JSON index file in the script owner's Drive.
+ */
+function inspectDriveAssetArchive() {
+  const zipFile = DriveApp.getFileById(PS_ASSET_PACKAGE_FILE_ID);
+  const zipBlob = zipFile.getBlob();
+  const entries = Utilities.unzip(zipBlob);
+  const extensions = {};
+  const categories = {};
+  const paths = [];
+  let totalBytes = 0;
+
+  entries.forEach(function(entry) {
+    const path = entry.getName();
+    const size = entry.getBytes().length;
+    totalBytes += size;
+
+    const dot = path.lastIndexOf(".");
+    const ext = dot >= 0 ? path.substring(dot + 1).toLowerCase() : "(no extension)";
+    extensions[ext] = (extensions[ext] || 0) + 1;
+
+    const top = path.split("/")[0] || "(root)";
+    categories[top] = (categories[top] || 0) + 1;
+
+    paths.push({ path: path, bytes: size, extension: ext });
+  });
+
+  paths.sort(function(a, b) { return a.path.localeCompare(b.path); });
+
+  const report = {
+    generatedAt: new Date().toISOString(),
+    archiveName: zipFile.getName(),
+    archiveBytes: zipFile.getSize(),
+    fileCount: paths.length,
+    totalUncompressedBytes: totalBytes,
+    extensions: extensions,
+    topLevelFolders: categories,
+    files: paths
+  };
+
+  const properties = PropertiesService.getScriptProperties();
+  const oldId = properties.getProperty("PS_ASSET_INDEX_FILE_ID");
+  let indexFile;
+  if (oldId) {
+    try {
+      indexFile = DriveApp.getFileById(oldId);
+      indexFile.setContent(JSON.stringify(report, null, 2));
+    } catch (e) {
+      indexFile = null;
+    }
+  }
+  if (!indexFile) {
+    indexFile = DriveApp.createFile(
+      "PORT_SOLANA_ASSET_INDEX.json",
+      JSON.stringify(report, null, 2),
+      MimeType.PLAIN_TEXT
+    );
+    properties.setProperty("PS_ASSET_INDEX_FILE_ID", indexFile.getId());
+  }
+
+  const summary = {
+    ok: true,
+    archiveName: zipFile.getName(),
+    fileCount: paths.length,
+    totalUncompressedBytes: totalBytes,
+    extensions: extensions,
+    topLevelFolders: categories,
+    indexFileName: indexFile.getName(),
+    indexFileUrl: indexFile.getUrl()
+  };
+  Logger.log(JSON.stringify(summary, null, 2));
+  return summary;
+}
