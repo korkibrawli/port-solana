@@ -870,3 +870,149 @@ function testMiamiTilePreviewPayload() {
   Logger.log(JSON.stringify(summary, null, 2));
   return summary;
 }
+
+
+/**
+ * PORT SOLANA — 3D world chunk payload.
+ * Resolves the original tile's road-edge references against roadgraph.json.
+ * Returns only edges referenced by the requested tile; never sends the full
+ * 1 MB road graph to the browser.
+ */
+function apiGetMiamiWorldTile(tileKey) {
+  const key = tileKey == null || tileKey === "" ? "17_-1" : String(tileKey);
+  if (!/^(-?\\d+)_(-?\\d+)$/.test(key)) {
+    throw new Error("Invalid tile key. Use a coordinate pair such as 17_-1.");
+  }
+
+  const root = DriveApp.getFolderById(PS_EXTRACTED_ASSET_FOLDER_ID);
+  const indexFiles = root.getFilesByName("PORT_SOLANA_ASSET_INDEX.json");
+  if (!indexFiles.hasNext()) throw new Error("Asset index not found. Run buildExtractedAssetIndex first.");
+  const index = JSON.parse(indexFiles.next().getBlob().getDataAsString("UTF-8"));
+
+  function record(path) {
+    const found = index.files.find(function(item) { return item.path === path; });
+    if (!found) throw new Error("Required original map file is missing: " + path);
+    return found;
+  }
+
+  const tilePath = "miami/tiles/" + key + ".json";
+  const tileRecord = record(tilePath);
+  const graphRecord = record("miami/roadgraph.json");
+  const manifestRecord = record("miami/manifest.json");
+
+  const tile = JSON.parse(DriveApp.getFileById(tileRecord.id).getBlob().getDataAsString("UTF-8"));
+  const graph = JSON.parse(DriveApp.getFileById(graphRecord.id).getBlob().getDataAsString("UTF-8"));
+  const manifest = JSON.parse(DriveApp.getFileById(manifestRecord.id).getBlob().getDataAsString("UTF-8"));
+  const scale = 1 / (manifest.q || 10);
+  const heightScale = 1 / (graph.yq || 100);
+  const edgeIds = Array.from(new Set([].concat(tile.r || [], tile.rt || [])));
+  const roads = [];
+
+  edgeIds.forEach(function(id) {
+    const edge = graph.edges && graph.edges[id];
+    if (!edge || !Array.isArray(edge.p) || edge.p.length < 4) return;
+    const points = [];
+    const elevations = Array.isArray(edge.y) ? edge.y : null;
+    for (let i = 0, p = 0; i + 1 < edge.p.length; i += 2, p++) {
+      points.push([
+        edge.p[i] * scale,
+        edge.p[i + 1] * scale,
+        elevations && elevations[p] !== undefined ? elevations[p] * heightScale : 0
+      ]);
+    }
+    roads.push({
+      id: id,
+      points: points,
+      width: Math.max(1.5, Number(edge.w) || 5),
+      kind: graph.kinds && graph.kinds[edge.k] ? graph.kinds[edge.k] : "road",
+      name: edge.n >= 0 && graph.names ? (graph.names[edge.n] || "") : "",
+      lanesForward: Number(edge.lf) || 0,
+      lanesBackward: Number(edge.lb) || 0,
+      oneWay: !!edge.o,
+      bridge: !!edge.br,
+      layer: Number(edge.l) || 0,
+      sidewalk: Number(edge.sw) || 0
+    });
+  });
+
+  function selectPolygons(list, fields) {
+    return (Array.isArray(list) ? list : []).map(function(item) {
+      const out = {};
+      fields.forEach(function(field) {
+        if (item && item[field] !== undefined) out[field] = item[field];
+      });
+      return out;
+    });
+  }
+
+  const props = [];
+  const propNames = manifest.props || [];
+  const rawProps = tile.pp || [];
+  for (let i = 0; i + 2 < rawProps.length; i += 3) {
+    props.push({
+      type: propNames[rawProps[i]] || "unknown",
+      x: rawProps[i + 1] * scale,
+      z: rawProps[i + 2] * scale
+    });
+  }
+
+  return {
+    ok: true,
+    tile: {
+      key: key,
+      path: tilePath,
+      bytes: tileRecord.bytes,
+      i: tile.i,
+      j: tile.j,
+      x0: tile.x0,
+      z0: tile.z0,
+      tileSize: manifest.tileSize || 200,
+      geometryScale: scale
+    },
+    playerSpawn: manifest.playerSpawn,
+    playerSpawnHeading: manifest.playerSpawnHeading,
+    attribution: manifest.attribution || "© OpenStreetMap contributors (ODbL)",
+    features: {
+      buildings: selectPolygons(tile.b, ["p", "id", "h", "mH", "t", "st", "zn", "col", "rcol", "rs"]),
+      land: selectPolygons(tile.ld, ["p", "ho"]),
+      sidewalks: selectPolygons(tile.sw, ["p", "ho"]),
+      landcover: selectPolygons(tile.lu, ["p", "ho", "c", "s"]),
+      footways: selectPolygons(tile.fw, ["p", "k", "w", "s", "br"]),
+      roads: roads,
+      props: props
+    },
+    counts: {
+      buildings: (tile.b || []).length,
+      land: (tile.ld || []).length,
+      sidewalks: (tile.sw || []).length,
+      landcover: (tile.lu || []).length,
+      footways: (tile.fw || []).length,
+      roads: roads.length,
+      props: props.length
+    }
+  };
+}
+
+/** Run manually to verify the compact 3D tile response. */
+function testMiamiWorldTilePayload() {
+  const result = apiGetMiamiWorldTile("17_-1");
+  const summary = {
+    ok: result.ok,
+    tile: result.tile,
+    counts: result.counts,
+    roadSamples: result.features.roads.slice(0, 3).map(function(road) {
+      return {
+        id: road.id,
+        kind: road.kind,
+        width: road.width,
+        pointCount: road.points.length,
+        firstPoint: road.points[0],
+        lastPoint: road.points[road.points.length - 1]
+      };
+    }),
+    responseCharacters: JSON.stringify(result).length,
+    attribution: result.attribution
+  };
+  Logger.log(JSON.stringify(summary, null, 2));
+  return summary;
+}
