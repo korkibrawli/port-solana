@@ -216,3 +216,77 @@ function inspectExtractedAssetFolder() {
   Logger.log(JSON.stringify(result, null, 2));
   return result;
 }
+
+
+/**
+ * Builds a complete, compact asset manifest inside the extracted Drive folder.
+ * Stores metadata only; it does not download or transmit asset binary contents.
+ */
+function buildExtractedAssetIndex() {
+  const root = DriveApp.getFolderById(PS_EXTRACTED_ASSET_FOLDER_ID);
+  const outputName = "PORT_SOLANA_ASSET_INDEX.json";
+  const records = [];
+  const queue = [{ folder: root, path: "" }];
+  const started = Date.now();
+  const maxFiles = 1400;
+  const maxMillis = 240000;
+
+  while (queue.length) {
+    if (Date.now() - started > maxMillis) {
+      throw new Error("Safe time limit reached after " + records.length + " files. No partial index was saved.");
+    }
+
+    const current = queue.shift();
+    const folders = current.folder.getFolders();
+    while (folders.hasNext()) {
+      const folder = folders.next();
+      const childPath = current.path ? current.path + "/" + folder.getName() : folder.getName();
+      queue.push({ folder: folder, path: childPath });
+    }
+
+    const files = current.folder.getFiles();
+    while (files.hasNext()) {
+      const file = files.next();
+      if (file.getName() === outputName) continue;
+      records.push({
+        path: current.path ? current.path + "/" + file.getName() : file.getName(),
+        id: file.getId(),
+        name: file.getName(),
+        bytes: file.getSize(),
+        mimeType: file.getMimeType()
+      });
+      if (records.length > maxFiles) {
+        throw new Error("Safety file limit reached (" + maxFiles + "). No partial index was saved.");
+      }
+    }
+  }
+
+  records.sort(function(a, b) { return a.path.localeCompare(b.path); });
+  const manifest = {
+    app: "PORT SOLANA",
+    generatedAt: new Date().toISOString(),
+    rootFolder: root.getName(),
+    fileCount: records.length,
+    totalBytes: records.reduce(function(sum, item) { return sum + item.bytes; }, 0),
+    files: records
+  };
+  const json = JSON.stringify(manifest);
+  const existing = root.getFilesByName(outputName);
+  let output;
+  if (existing.hasNext()) {
+    output = existing.next();
+    output.setContent(json);
+  } else {
+    output = root.createFile(outputName, json, MimeType.PLAIN_TEXT);
+  }
+
+  const result = {
+    ok: true,
+    fileCount: manifest.fileCount,
+    totalMegabytes: Math.round(manifest.totalBytes / 1048576 * 100) / 100,
+    manifestName: outputName,
+    manifestUrl: output.getUrl()
+  };
+  Logger.log(JSON.stringify(result, null, 2));
+  return result;
+}
