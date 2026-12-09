@@ -774,3 +774,99 @@ function inspectMiamiSpawnTile() {
   Logger.log(JSON.stringify(summary, null, 2));
   return summary;
 }
+
+
+/**
+ * PORT SOLANA — selectively serves one original Miami tile to the browser.
+ * Only the requested tile JSON is read from Drive; the 55 MB asset folder is
+ * never scanned or transferred during a page load.
+ *
+ * tileKey is constrained to an indexed numeric tile path (for example 17_-1).
+ * The response preserves original encoded coordinates and q scale.
+ */
+function apiGetMiamiTilePreview(tileKey) {
+  const key = tileKey == null || tileKey === "" ? "17_-1" : String(tileKey);
+  const match = key.match(/^(-?\\d+)_(-?\\d+)$/);
+  if (!match) throw new Error("Invalid tile key. Use a coordinate pair such as 17_-1.");
+
+  const root = DriveApp.getFolderById(PS_EXTRACTED_ASSET_FOLDER_ID);
+  const indexFiles = root.getFilesByName("PORT_SOLANA_ASSET_INDEX.json");
+  if (!indexFiles.hasNext()) throw new Error("Asset index not found. Run buildExtractedAssetIndex first.");
+  const index = JSON.parse(indexFiles.next().getBlob().getDataAsString("UTF-8"));
+  const tilePath = "miami/tiles/" + key + ".json";
+  const tileRecord = index.files.find(function(item) { return item.path === tilePath; });
+  if (!tileRecord) throw new Error("Tile is not present in the indexed Miami map: " + key);
+
+  const manifestRecord = index.files.find(function(item) { return item.path === "miami/manifest.json"; });
+  if (!manifestRecord) throw new Error("Miami manifest is missing from the asset index.");
+  const mapManifest = JSON.parse(DriveApp.getFileById(manifestRecord.id).getBlob().getDataAsString("UTF-8"));
+  const tile = JSON.parse(DriveApp.getFileById(tileRecord.id).getBlob().getDataAsString("UTF-8"));
+
+  function selectFields(list, fieldNames) {
+    return (Array.isArray(list) ? list : []).map(function(feature) {
+      if (!feature || typeof feature !== "object") return null;
+      const selected = {};
+      fieldNames.forEach(function(name) {
+        if (feature[name] !== undefined) selected[name] = feature[name];
+      });
+      return selected;
+    }).filter(function(feature) { return feature !== null; });
+  }
+
+  const result = {
+    ok: true,
+    tile: {
+      key: key,
+      path: tilePath,
+      bytes: tileRecord.bytes,
+      i: tile.i,
+      j: tile.j,
+      x0: tile.x0,
+      z0: tile.z0,
+      tileSize: mapManifest.tileSize || 200,
+      geometryScale: 1 / (mapManifest.q || 10)
+    },
+    playerSpawn: mapManifest.playerSpawn,
+    playerSpawnHeading: mapManifest.playerSpawnHeading,
+    features: {
+      buildings: selectFields(tile.b, ["p", "id", "h", "t", "st", "zn"]),
+      land: selectFields(tile.ld, ["p"]),
+      sidewalks: selectFields(tile.sw, ["p"]),
+      landcover: selectFields(tile.lu, ["p", "c", "s"]),
+      footways: selectFields(tile.fw, ["p", "k", "w"])
+    },
+    counts: {
+      buildings: (tile.b || []).length,
+      land: (tile.ld || []).length,
+      sidewalks: (tile.sw || []).length,
+      landcover: (tile.lu || []).length,
+      footways: (tile.fw || []).length
+    }
+  };
+  return result;
+}
+
+/** Run from the Apps Script editor to verify the compact tile endpoint. */
+function testMiamiTilePreviewPayload() {
+  const result = apiGetMiamiTilePreview("17_-1");
+  const summary = {
+    ok: result.ok,
+    tile: result.tile,
+    counts: result.counts,
+    featureKeys: {
+      building: result.features.buildings[0] ? Object.keys(result.features.buildings[0]) : [],
+      land: result.features.land[0] ? Object.keys(result.features.land[0]) : [],
+      sidewalk: result.features.sidewalks[0] ? Object.keys(result.features.sidewalks[0]) : [],
+      landcover: result.features.landcover[0] ? Object.keys(result.features.landcover[0]) : [],
+      footway: result.features.footways[0] ? Object.keys(result.features.footways[0]) : []
+    },
+    sampleCoordinates: {
+      building: result.features.buildings[0] && result.features.buildings[0].p ? result.features.buildings[0].p.slice(0, 12) : [],
+      land: result.features.land[0] && result.features.land[0].p ? result.features.land[0].p.slice(0, 12) : [],
+      footway: result.features.footways[0] && result.features.footways[0].p ? result.features.footways[0].p.slice(0, 12) : []
+    },
+    responseCharacters: JSON.stringify(result).length
+  };
+  Logger.log(JSON.stringify(summary, null, 2));
+  return summary;
+}
