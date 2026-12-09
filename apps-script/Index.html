@@ -314,6 +314,8 @@ function setupPlayer(data,scene){
   worldSize=scene.size;
   buildingPolys=(data.features.buildings||[]).map(function(f){return localPolygon(f,scale,x0,z0)}).filter(function(p){return p.length>=3});
   target=[player.x,1.15,player.z];
+  $("playerState").textContent="AT SPAWN";
+  $("playerPosition").textContent=player.x.toFixed(1)+" m · "+player.z.toFixed(1)+" m";
 }
 function addPlayerBox(P,N,C,cx,cy,cz,sx,sy,sz,col){
   var x0=cx-sx/2,x1=cx+sx/2,y0=cy-sy/2,y1=cy+sy/2,z0=cz-sz/2,z1=cz+sz/2;
@@ -404,7 +406,14 @@ function updatePlayer(dt){
   var side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.q||keys.arrowleft?1:0);
   var moving=forward!==0||side!==0;
   player.moving=moving;
-  if(!moving)return;
+  if(!moving){
+    if(performance.now()-lastHudUpdate>180){
+      $("playerState").textContent="IDLE";
+      $("playerPosition").textContent=player.x.toFixed(1)+" m · "+player.z.toFixed(1)+" m";
+      lastHudUpdate=performance.now();
+    }
+    return;
+  }
   var fl=Math.hypot(forward,side)||1;forward/=fl;side/=fl;
   var fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);
   var dx=(fx*forward+rx*side),dz=(fz*forward+rz*side);
@@ -418,7 +427,7 @@ function updatePlayer(dt){
     player.phase+=dt*(keys.shift?13:9);
   }
   if(performance.now()-lastHudUpdate>180){
-    $("playerState").textContent=keys.shift?"RUNNING":(moved?"WALKING":"BLOCKED");
+    $("playerState").textContent=moved?(keys.shift?"RUNNING":"WALKING"):"BLOCKED";
     $("playerPosition").textContent=player.x.toFixed(1)+" m · "+player.z.toFixed(1)+" m";
     lastHudUpdate=performance.now();
   }
