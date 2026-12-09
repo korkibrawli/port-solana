@@ -3,216 +3,352 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#0b1216">
-<title>PORT SOLANA — Miami Tile Preview</title>
+<meta name="theme-color" content="#0b171b">
+<title>PORT SOLANA — 3D Miami</title>
 <style>
 :root{color-scheme:dark;font-family:Inter,Arial,Helvetica,sans-serif}
 *{box-sizing:border-box}
-html,body{margin:0;min-height:100%;background:#091115;color:#eef4f2}
-body{padding:clamp(14px,3vw,34px)}
-main{width:min(1220px,100%);margin:0 auto}
-.kicker{font-size:10px;font-weight:800;letter-spacing:.24em;color:#83d9bd}
-header{margin:8px 0 22px}
-h1{font-size:clamp(30px,5vw,48px);letter-spacing:-.045em;margin:0 0 7px}
-.sub{margin:0;color:#a7b7b7;line-height:1.55;max-width:760px;font-size:14px}
-.layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,.8fr);gap:16px;align-items:stretch}
-.preview{position:relative;min-height:500px;border:1px solid #304148;border-radius:17px;overflow:hidden;background:#101d21;box-shadow:0 18px 55px #0005}
-canvas{display:block;width:100%;height:560px}
-.overlay{position:absolute;z-index:1;top:14px;left:15px;right:15px;display:flex;justify-content:space-between;gap:10px;pointer-events:none}
-.tag{font-size:10px;letter-spacing:.14em;font-weight:800;color:#d7e8e2;background:#091518ce;border:1px solid #50635d;padding:8px 10px;border-radius:8px}
-.panel{border:1px solid #304148;border-radius:17px;background:#111d22;padding:20px}
+html,body{margin:0;min-height:100%;background:#081216;color:#eef5f2}
+body{padding:clamp(10px,2.4vw,28px)}
+main{width:min(1380px,100%);margin:0 auto}
+.topline{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:12px}
+.kicker{font-size:10px;font-weight:900;letter-spacing:.23em;color:#8ee1c5}
+.version{font-size:10px;letter-spacing:.1em;color:#7f9695}
+header{margin:8px 0 20px}
+h1{font-size:clamp(30px,5vw,48px);letter-spacing:-.05em;line-height:1;margin:0 0 9px}
+.sub{margin:0;color:#a8b8b7;line-height:1.55;max-width:790px;font-size:14px}
+.layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(270px,.72fr);gap:16px;align-items:stretch}
+.stage{position:relative;min-height:580px;height:min(70vh,740px);border:1px solid #30444a;border-radius:17px;overflow:hidden;background:radial-gradient(ellipse at 50% 5%,#456f78 0%,#213e46 44%,#101d25 100%);box-shadow:0 20px 70px #0007}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas.dragging{cursor:grabbing}
+.hud{position:absolute;top:13px;left:14px;right:14px;display:flex;justify-content:space-between;gap:10px;pointer-events:none}
+.tag{background:#091518c9;border:1px solid #76908a7a;color:#e1efea;padding:8px 10px;border-radius:8px;font-size:10px;letter-spacing:.13em;font-weight:900;backdrop-filter:blur(8px)}
+.controls{position:absolute;bottom:14px;left:14px;display:flex;gap:7px;pointer-events:none}
+.hint{background:#091518bf;color:#c4d3cf;border:1px solid #76908a55;padding:8px 10px;border-radius:8px;font-size:10px;backdrop-filter:blur(8px)}
+.panel{border:1px solid #30444a;border-radius:17px;background:#111f24;padding:19px}
 .panel h2{margin:0 0 14px;font-size:15px;letter-spacing:.02em}
-.status{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #28383d;font-size:13px}
-.label{color:#9eafb1}.value{font-weight:800;text-align:right;font-size:12px}
-.wait{color:#ffd38a}.good{color:#85e0b8}.bad{color:#ff9b91}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:18px}
-.stat{background:#1a292e;border:1px solid #2b4145;border-radius:10px;padding:12px}
-.stat strong{display:block;font-size:24px;letter-spacing:-.04em}
-.stat span{display:block;margin-top:4px;color:#9eafb1;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
-button{margin-top:18px;width:100%;border:0;border-radius:10px;background:#86dfc0;color:#09201a;padding:13px 16px;font-weight:900;font-size:12px;letter-spacing:.1em;cursor:pointer}
-button:disabled{opacity:.55;cursor:wait}
-.note{margin:16px 0 0;color:#94a6a9;font-size:11px;line-height:1.6}
-.legend{display:flex;flex-wrap:wrap;gap:10px 14px;margin-top:14px;color:#aababb;font-size:11px}
+.status{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #293a40;font-size:12px}
+.label{color:#9fb1b1}.value{font-weight:900;text-align:right;font-size:11px}
+.wait{color:#ffd28a}.good{color:#8ce2ba}.bad{color:#ff9e92}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:15px}
+.stat{background:#1a2a30;border:1px solid #31474b;border-radius:10px;padding:11px}
+.stat strong{display:block;font-size:25px;letter-spacing:-.04em}
+.stat span{display:block;margin-top:3px;color:#a2b3b2;font-size:9px;letter-spacing:.13em;text-transform:uppercase}
+.legend{display:flex;flex-wrap:wrap;gap:9px 12px;margin-top:15px;color:#aebdb9;font-size:10px}
 .key{display:inline-flex;align-items:center;gap:6px}
-.swatch{width:10px;height:10px;border-radius:3px;display:inline-block}
-.footer{margin-top:16px;color:#73878b;font-size:10px;line-height:1.5}
-@media(max-width:780px){.layout{grid-template-columns:1fr}.preview{min-height:380px}canvas{height:420px}.panel{padding:16px}}
+.swatch{width:9px;height:9px;border-radius:3px;display:inline-block}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:17px}
+button{border:0;border-radius:9px;background:#8ce1c1;color:#08201a;padding:12px 10px;font-weight:900;font-size:10px;letter-spacing:.1em;cursor:pointer}
+button.secondary{background:#23383d;color:#deebe6;border:1px solid #41595b}
+button:disabled{opacity:.55;cursor:wait}
+.note{margin:14px 0 0;color:#91a5a5;font-size:11px;line-height:1.6}
+.footer{margin-top:14px;color:#71888b;font-size:9px;line-height:1.5}
+@media(max-width:860px){.layout{grid-template-columns:1fr}.stage{height:62vh;min-height:390px}.panel{padding:15px}}
+@media(max-width:460px){body{padding:9px}.stage{height:56vh;min-height:340px}.topline{align-items:flex-start}.version{max-width:110px;text-align:right}}
 </style>
 </head>
 <body>
 <main>
-  <div class="kicker">PORT SOLANA · ORIGINAL MIAMI DATA</div>
+  <div class="topline"><div class="kicker">PORT SOLANA · ORIGINAL MIAMI WORLD</div><div class="version">APPS SCRIPT BUILD · 3D CHUNK 01</div></div>
   <header>
-    <h1>Miami map geometry</h1>
-    <p class="sub">A live top-down preview of the original spawn-area tile, loaded from the preserved asset folder through Google Apps Script. No external libraries, CDNs, or runtime hosts are used.</p>
+    <h1>Miami, in 3D.</h1>
+    <p class="sub">Original building footprints, land surfaces, footpaths and road-graph segments, assembled into an interactive 3D scene. Drag to orbit, scroll to zoom.</p>
   </header>
   <div class="layout">
-    <section class="preview">
-      <div class="overlay">
-        <span class="tag" id="tileTag">MIAMI · TILE 17_-1</span>
-        <span class="tag">TOP-DOWN GEOMETRY</span>
-      </div>
-      <canvas id="map" aria-label="Top-down map preview showing original Miami buildings, land, sidewalks, footways and player spawn"></canvas>
+    <section class="stage">
+      <div class="hud"><span class="tag" id="tileTag">MIAMI · TILE 17_-1</span><span class="tag" id="viewTag">WORLD VIEW · LOADING</span></div>
+      <canvas id="world" aria-label="Interactive 3D view of original Miami map geometry"></canvas>
+      <div class="controls"><span class="hint">DRAG · ORBIT</span><span class="hint">SCROLL · ZOOM</span><span class="hint">DOUBLE CLICK · RESET</span></div>
     </section>
     <aside class="panel" aria-live="polite">
-      <h2>Tile diagnostics</h2>
+      <h2>World chunk</h2>
       <div class="status"><span class="label">Apps Script RPC</span><span class="value wait" id="rpc">CONNECTING</span></div>
       <div class="status"><span class="label">Original tile</span><span class="value wait" id="tileStatus">WAITING</span></div>
-      <div class="status"><span class="label">Geometry renderer</span><span class="value wait" id="drawStatus">WAITING</span></div>
-      <div class="status"><span class="label">Tile file</span><span class="value" id="fileSize">—</span></div>
+      <div class="status"><span class="label">3D renderer</span><span class="value wait" id="renderStatus">WAITING</span></div>
+      <div class="status"><span class="label">Tile payload</span><span class="value" id="fileSize">—</span></div>
       <div class="stats">
         <div class="stat"><strong id="buildings">—</strong><span>Buildings</span></div>
+        <div class="stat"><strong id="roads">—</strong><span>Road edges</span></div>
         <div class="stat"><strong id="landcover">—</strong><span>Land cover</span></div>
-        <div class="stat"><strong id="sidewalks">—</strong><span>Sidewalks</span></div>
-        <div class="stat"><strong id="footways">—</strong><span>Footways</span></div>
+        <div class="stat"><strong id="props">—</strong><span>Original props</span></div>
       </div>
       <div class="legend">
-        <span class="key"><i class="swatch" style="background:#879a94"></i>Buildings</span>
-        <span class="key"><i class="swatch" style="background:#396b54"></i>Land cover</span>
-        <span class="key"><i class="swatch" style="background:#75858a"></i>Sidewalks</span>
-        <span class="key"><i class="swatch" style="background:#d4b27d"></i>Footways</span>
-        <span class="key"><i class="swatch" style="background:#62d9c4"></i>Spawn</span>
+        <span class="key"><i class="swatch" style="background:#b7b9a8"></i>Buildings</span>
+        <span class="key"><i class="swatch" style="background:#334f42"></i>Green space</span>
+        <span class="key"><i class="swatch" style="background:#697b7d"></i>Sidewalks</span>
+        <span class="key"><i class="swatch" style="background:#313b40"></i>Roads</span>
       </div>
-      <button id="reload">RELOAD MIAMI TILE</button>
-      <p class="note" id="detail">Requesting the original spawn-area tile from Drive…</p>
-      <p class="footer">This is a geometry-validation view, not the final 3D city renderer. Road edges and original material/texture styling are separate follow-up stages.</p>
+      <div class="actions">
+        <button id="reload">RELOAD CHUNK</button>
+        <button class="secondary" id="reset">RESET CAMERA</button>
+      </div>
+      <p class="note" id="detail">Loading the original Miami world chunk from Drive…</p>
+      <p class="footer" id="credit">Original map data attribution will appear here.</p>
     </aside>
   </div>
 </main>
 <script>
 (function(){
 "use strict";
-var canvas=document.getElementById("map");
-var ctx=canvas.getContext("2d");
-var payload=null;
+var canvas=document.getElementById("world"),gl=null,program=null,buffer=null,vertexCount=0,payload=null;
 var $=function(id){return document.getElementById(id)};
-function setState(id,text,kind){$(id).textContent=text;$(id).className="value "+(kind||"")}
-function getPoints(list,scale){
-  var out=[];
-  (list||[]).forEach(function(feature){
-    var p=feature&&feature.p;
-    if(!Array.isArray(p)||p.length<4)return;
-    var points=[];
-    for(var i=0;i+1<p.length;i+=2){
-      var x=Number(p[i])*scale,z=Number(p[i+1])*scale;
-      if(Number.isFinite(x)&&Number.isFinite(z))points.push([x,z]);
+var yaw=.72,pitch=.62,distance=285,target=[100,0,100],drag=null,lastTime=0;
+var fogColor=[.075,.13,.15];
+function status(id,text,kind){$(id).textContent=text;$(id).className="value "+(kind||"")}
+function color(hex){
+  var h=String(hex||"#ffffff").replace("#",""),n=parseInt(h,16);
+  if(!Number.isFinite(n))return[.7,.7,.7];
+  return[((n>>16)&255)/255,((n>>8)&255)/255,(n&255)/255];
+}
+function shade(c,k){return[c[0]*k,c[1]*k,c[2]*k]}
+function pushTri(P,N,C,a,b,c,col){
+  var ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2];
+  var vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+  var nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,l=Math.hypot(nx,ny,nz)||1;
+  nx/=l;ny/=l;nz/=l;
+  for(var i=0;i<3;i++){var p=i===0?a:i===1?b:c;P.push(p[0],p[1],p[2]);N.push(nx,ny,nz);C.push(col[0],col[1],col[2])}
+}
+function pushQuad(P,N,C,a,b,c,d,col){pushTri(P,N,C,a,b,c,col);pushTri(P,N,C,a,c,d,col)}
+function signedArea(points){var a=0;for(var i=0;i<points.length;i++){var p=points[i],q=points[(i+1)%points.length];a+=p[0]*q[1]-q[0]*p[1]}return a*.5}
+function insideTriangle(p,a,b,c){var c1=(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]),c2=(c[0]-b[0])*(p[1]-b[1])-(c[1]-b[1])*(p[0]-b[0]),c3=(a[0]-c[0])*(p[1]-c[1])-(a[1]-c[1])*(p[0]-c[0]);return(c1>=-1e-7&&c2>=-1e-7&&c3>=-1e-7)||(c1<=1e-7&&c2<=1e-7&&c3<=1e-7)}
+function triangulate(points){
+  var n=points.length;if(n<3)return[];
+  var ids=Array.from({length:n},function(_,i){return i});
+  if(signedArea(points)<0)ids.reverse();
+  var out=[],guard=0;
+  while(ids.length>3&&guard++<n*n){
+    var cut=false;
+    for(var i=0;i<ids.length;i++){
+      var ia=ids[(i+ids.length-1)%ids.length],ib=ids[i],ic=ids[(i+1)%ids.length],a=points[ia],b=points[ib],c=points[ic];
+      var cross=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);
+      if(cross<=1e-8)continue;
+      var blocked=false;
+      for(var j=0;j<ids.length;j++){var ip=ids[j];if(ip===ia||ip===ib||ip===ic)continue;if(insideTriangle(points[ip],a,b,c)){blocked=true;break}}
+      if(!blocked){out.push([ia,ib,ic]);ids.splice(i,1);cut=true;break}
     }
-    if(points.length>=2)out.push({feature:feature,points:points});
-  });
+    if(!cut)break;
+  }
+  if(ids.length===3)out.push([ids[0],ids[1],ids[2]]);
+  if(!out.length){for(var k=1;k<points.length-1;k++)out.push([0,k,k+1])}
   return out;
 }
-function drawPolygon(item,view,fill,stroke,lineWidth){
-  var pts=item.points;
-  if(pts.length<3)return;
-  ctx.beginPath();
-  var first=view(pts[0][0],pts[0][1]);ctx.moveTo(first.x,first.y);
-  for(var i=1;i<pts.length;i++){var q=view(pts[i][0],pts[i][1]);ctx.lineTo(q.x,q.y)}
-  ctx.closePath();
-  if(fill){ctx.fillStyle=fill;ctx.fill()}
-  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lineWidth||1;ctx.stroke()}
+function localPolygon(feature,scale,x0,z0){
+  var p=feature&&feature.p;if(!Array.isArray(p)||p.length<6)return[];
+  var out=[];for(var i=0;i+1<p.length;i+=2)out.push([p[i]*scale-x0,p[i+1]*scale-z0]);
+  return out;
 }
-function drawLine(item,view){
-  var pts=item.points;
-  if(pts.length<2)return;
-  ctx.beginPath();
-  var first=view(pts[0][0],pts[0][1]);ctx.moveTo(first.x,first.y);
-  for(var i=1;i<pts.length;i++){var q=view(pts[i][0],pts[i][1]);ctx.lineTo(q.x,q.y)}
-  var width=Number(item.feature&&item.feature.w)||1.5;
-  ctx.strokeStyle="#d4b27d";ctx.lineWidth=Math.max(1.2,Math.min(4,width*.55));ctx.lineCap="round";ctx.lineJoin="round";ctx.stroke();
-}
-function draw(){
-  if(!payload||!ctx)return;
-  var rect=canvas.getBoundingClientRect();
-  var dpr=Math.min(window.devicePixelRatio||1,2);
-  var w=Math.max(1,Math.floor(rect.width*dpr)),h=Math.max(1,Math.floor(rect.height*dpr));
-  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
-  ctx.setTransform(dpr,0,0,dpr,0,0);
-  var cw=rect.width,ch=rect.height;
-  ctx.clearRect(0,0,cw,ch);
-  ctx.fillStyle="#101d21";ctx.fillRect(0,0,cw,ch);
-  var features=payload.features||{},scale=Number(payload.tile.geometryScale)||.1;
-  var buildings=getPoints(features.buildings,scale);
-  var land=getPoints(features.land,scale);
-  var sidewalks=getPoints(features.sidewalks,scale);
-  var cover=getPoints(features.landcover,scale);
-  var footways=getPoints(features.footways,scale);
-  var all=buildings.concat(land,sidewalks,cover,footways);
-  var tx=Number(payload.tile.x0)||0,tz=Number(payload.tile.z0)||0,ts=Number(payload.tile.tileSize)||200;
-  var minX=tx,maxX=tx+ts,minZ=tz,maxZ=tz+ts;
-  all.forEach(function(item){item.points.forEach(function(p){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[1]);maxZ=Math.max(maxZ,p[1])})});
-  var spawn=payload.playerSpawn||{x:tx+ts/2,z:tz+ts/2};
-  minX=Math.min(minX,Number(spawn.x));maxX=Math.max(maxX,Number(spawn.x));
-  minZ=Math.min(minZ,Number(spawn.z));maxZ=Math.max(maxZ,Number(spawn.z));
-  var pad=34,worldPad=8;
-  minX-=worldPad;maxX+=worldPad;minZ-=worldPad;maxZ+=worldPad;
-  var rangeX=Math.max(1,maxX-minX),rangeZ=Math.max(1,maxZ-minZ);
-  var pixelsPerMeter=Math.min((cw-pad*2)/rangeX,(ch-pad*2)/rangeZ);
-  var offsetX=(cw-rangeX*pixelsPerMeter)/2,offsetY=(ch-rangeZ*pixelsPerMeter)/2;
-  function view(x,z){return{x:offsetX+(x-minX)*pixelsPerMeter,y:offsetY+(maxZ-z)*pixelsPerMeter}}
-  // Subtle 25 m coordinate grid.
-  ctx.strokeStyle="#ffffff0b";ctx.lineWidth=1;
-  var gx=Math.ceil(minX/25)*25;
-  for(;gx<=maxX;gx+=25){var ax=view(gx,minZ).x;ctx.beginPath();ctx.moveTo(ax,0);ctx.lineTo(ax,ch);ctx.stroke()}
-  var gz=Math.ceil(minZ/25)*25;
-  for(;gz<=maxZ;gz+=25){var ay=view(minX,gz).y;ctx.beginPath();ctx.moveTo(0,ay);ctx.lineTo(cw,ay);ctx.stroke()}
-  // Base land, land-cover patches, sidewalks and original footway paths.
-  land.forEach(function(item){drawPolygon(item,view,"#263f3b","#54716b",1)});
-  cover.forEach(function(item,index){drawPolygon(item,view,index%2?"#315c49":"#396b54","#527c62",.8)});
-  sidewalks.forEach(function(item){drawPolygon(item,view,"#65767a","#91a0a1",.8)});
-  footways.forEach(function(item){drawLine(item,view)});
-  // Original building footprints.
-  buildings.forEach(function(item){
-    drawPolygon(item,view,"#879a94","#d2dfd8",1);
-    var p=item.points.reduce(function(a,b){return[a[0]+b[0],a[1]+b[1]]},[0,0]);
-    var cx=p[0]/item.points.length,cz=p[1]/item.points.length,q=view(cx,cz);
-    if(pixelsPerMeter>1.1){ctx.fillStyle="#152326";ctx.font="9px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("BLDG",q.x,q.y)}
+function addFlat(P,N,C,points,y,col){
+  if(points.length<3)return;
+  var tris=triangulate(points);
+  tris.forEach(function(t){
+    var a=points[t[0]],b=points[t[1]],c=points[t[2]];
+    var A=[a[0],y,a[1]],B=[b[0],y,b[1]],D=[c[0],y,c[1]];
+    // Ensure the face points upward.
+    var cross=(B[0]-A[0])*(D[2]-A[2])-(B[2]-A[2])*(D[0]-A[0]);
+    if(cross<0)pushTri(P,N,C,A,D,B,col);else pushTri(P,N,C,A,B,D,col);
   });
-  // Exact tile boundary.
-  var tl=view(tx,tz+ts),tr=view(tx+ts,tz+ts),br=view(tx+ts,tz),bl=view(tx,tz);
-  ctx.save();ctx.setLineDash([5,5]);ctx.strokeStyle="#b6d2ca99";ctx.lineWidth=1.2;
-  ctx.strokeRect(tl.x,tl.y,tr.x-tl.x,bl.y-tl.y);ctx.restore();
-  // Player spawn marker (location only; heading convention is not assumed).
-  var sp=view(Number(spawn.x),Number(spawn.z));
-  ctx.beginPath();ctx.arc(sp.x,sp.y,8,0,Math.PI*2);ctx.fillStyle="#62d9c4";ctx.fill();
-  ctx.lineWidth=3;ctx.strokeStyle="#e3fff7";ctx.stroke();
-  ctx.beginPath();ctx.arc(sp.x,sp.y,15,0,Math.PI*2);ctx.strokeStyle="#62d9c477";ctx.lineWidth=1.5;ctx.stroke();
-  ctx.fillStyle="#e8fff8";ctx.font="800 10px Arial";ctx.textAlign="left";ctx.textBaseline="middle";ctx.fillText("PLAYER SPAWN",sp.x+18,sp.y);
-  // 25 metre scale bar.
-  var bar=25*pixelsPerMeter,bx=cw-24-bar,by=ch-22;
-  ctx.strokeStyle="#e4efeb";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx+bar,by);ctx.stroke();
-  ctx.fillStyle="#c4d4d0";ctx.font="10px Arial";ctx.textAlign="right";ctx.fillText("25 m",cw-24,by-9);
 }
+function roadStrip(P,N,C,points,width,y,colorValue){
+  var half=Math.max(.8,width*.5);
+  for(var i=0;i<points.length-1;i++){
+    var a=points[i],b=points[i+1],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+    if(len<.05)continue;
+    var nx=-dz/len*half,nz=dx/len*half,ya=y+(a[2]||0),yb=y+(b[2]||0);
+    var A=[a[0]+nx,ya,a[1]+nz],B=[a[0]-nx,ya,a[1]-nz],D=[b[0]-nx,yb,b[1]-nz],E=[b[0]+nx,yb,b[1]+nz];
+    pushQuad(P,N,C,A,B,D,E,colorValue);
+    // Raised concrete shoulders make road edges readable at a distance.
+    var shoulder=[.37,.43,.42],sw=.28;
+    var ex=nx/half,ez=nz/half;
+    pushQuad(P,N,C,[a[0]+nx,ya+.025,a[1]+nz],[b[0]+nx,yb+.025,b[1]+nz],[b[0]+nx+ex*sw,yb+.025,b[1]+nz+ez*sw],[a[0]+nx+ex*sw,ya+.025,a[1]+nz+ez*sw],shoulder);
+    pushQuad(P,N,C,[a[0]-nx,ya+.025,a[1]-nz],[a[0]-nx-ex*sw,ya+.025,a[1]-nz-ez*sw],[b[0]-nx-ex*sw,yb+.025,b[1]-nz-ez*sw],[b[0]-nx,yb+.025,b[1]-nz],shoulder);
+    // Dashed center marking on wider streets.
+    if(width>=7){
+      var dashLen=Math.min(5,len*.45),midX=(a[0]+b[0])*.5,midZ=(a[1]+b[1])*.5;
+      var mx=dx/len*dashLen*.5,mz=dz/len*dashLen*.5,lw=.09;
+      var px=-dz/len*lw,pz=dx/len*lw;
+      pushQuad(P,N,C,[midX-mx+px,ya+.055,midZ-mz+pz],[midX+mx+px,yb+.055,midZ+mz+pz],[midX+mx-px,yb+.055,midZ+mz-pz],[midX-mx-px,ya+.055,midZ-mz-pz],[.83,.73,.48]);
+    }
+  }
+}
+function addBuilding(P,N,C,points,height,id,style){
+  if(points.length<3)return;
+  var palette=[[.72,.68,.57],[.78,.73,.62],[.66,.70,.68],[.78,.64,.53],[.71,.71,.66],[.76,.71,.66]];
+  var seed=Math.abs(Number(id)||points.length*17)%palette.length,base=palette[seed];
+  var h=Math.max(2,Math.min(55,Number(height)||8)),area=signedArea(points),normalSign=area>=0?1:-1;
+  // Soft footprint shadow.
+  var shadow=points.map(function(p){return[p[0]+2.4,p[1]+3.1]});
+  addFlat(P,N,C,shadow,.025,[.055,.075,.074]);
+  // Vertical exterior walls.
+  for(var i=0;i<points.length;i++){
+    var a=points[i],b=points[(i+1)%points.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+    if(len<.2)continue;
+    var A=[a[0],.04,a[1]],B=[b[0],.04,b[1]],D=[b[0],h,b[1]],E=[a[0],h,a[1]];
+    var wall=shade(base,.88+(i%3)*.07);pushQuad(P,N,C,A,B,D,E,wall);
+    // Narrow, repeated Art-Deco-inspired window bays, kept proportional.
+    var columns=Math.max(1,Math.min(8,Math.floor(len/2.6))),rows=Math.max(1,Math.min(7,Math.floor(h/2.7)));
+    var nx=-dz/len*normalSign*.025,nz=dx/len*normalSign*.025;
+    for(var row=0;row<rows;row++)for(var col=0;col<columns;col++){
+      var f0=(col+.23)/columns,f1=(col+.72)/columns,y0=.75+row*(h-1.5)/rows,y1=Math.min(h-.55,y0+(h-1.7)/rows*.62);
+      if(y1<=y0)continue;
+      function at(f,y){return[a[0]+dx*f+nx,y,a[1]+dz*f+nz]}
+      var glass=col%3===0?[.12,.23,.27]:[.16,.29,.32];
+      pushQuad(P,N,C,at(f0,y0),at(f1,y0),at(f1,y1),at(f0,y1),glass);
+      // Window sill.
+      pushQuad(P,N,C,at(f0,y0-.09),at(f1,y0-.09),at(f1,y0-.01),at(f0,y0-.01),[.83,.79,.68]);
+    }
+    // Deco cornice line near roof.
+    var trimA=[a[0],h-.22,a[1]],trimB=[b[0],h-.22,b[1]],trimC=[b[0],h+.02,b[1]],trimD=[a[0],h+.02,a[1]];
+    pushQuad(P,N,C,trimA,trimB,trimC,trimD,[.88,.82,.68]);
+  }
+  // Flat rooftop, triangulated so irregular footprints remain intact.
+  addFlat(P,N,C,points,h,shade(base,1.05));
+  // Small rooftop raised cap.
+  var center=points.reduce(function(s,p){s[0]+=p[0];s[1]+=p[1];return s},[0,0]).map(function(v){return v/points.length});
+  var cap=points.map(function(p){return[center[0]+(p[0]-center[0])*.72,center[1]+(p[1]-center[1])*.72]});
+  addFlat(P,N,C,cap,h+.08,[.74,.70,.61]);
+}
+function buildScene(data){
+  var P=[],N=[],C=[],features=data.features||{},tile=data.tile,scale=Number(tile.geometryScale)||.1,x0=Number(tile.x0)||0,z0=Number(tile.z0)||0,size=Number(tile.tileSize)||200;
+  // Main ground slab.
+  addFlat(P,N,C,[[0,0],[size,0],[size,size],[0,size]],-.42,[.20,.27,.25]);
+  (features.land||[]).forEach(function(f){addFlat(P,N,C,localPolygon(f,scale,x0,z0),-.18,[.22,.32,.29])});
+  (features.landcover||[]).forEach(function(f,i){
+    var s=String(f.s||f.c||"").toLowerCase(),col=s.indexOf("sand")>=0?[.58,.49,.34]:s.indexOf("water")>=0?[.12,.30,.36]:[.18+(i%3)*.018,.34+(i%2)*.025,.25+(i%3)*.012];
+    addFlat(P,N,C,localPolygon(f,scale,x0,z0),-.10,col);
+  });
+  (features.sidewalks||[]).forEach(function(f){addFlat(P,N,C,localPolygon(f,scale,x0,z0),.025,[.39,.45,.43])});
+  (features.footways||[]).forEach(function(f){
+    var pts=localPolygon(f,scale,x0,z0);if(pts.length>1)roadStrip(P,N,C,pts.map(function(p){return[p[0],p[1],0]}),Math.max(.7,Number(f.w)||1.8),.10,[.66,.53,.34]);
+  });
+  (features.roads||[]).forEach(function(road){
+    var pts=(road.points||[]).map(function(p){return[p[0]-x0,p[1]-z0,Number(p[2])||0]});
+    if(pts.length>1)roadStrip(P,N,C,pts,Number(road.width)||5,.13,road.bridge?[.27,.32,.34]:[.16,.19,.20]);
+  });
+  (features.buildings||[]).forEach(function(f){
+    addBuilding(P,N,C,localPolygon(f,scale,x0,z0),f.h,f.id,f.st);
+  });
+  // Original prop positions become clear, lightweight low-poly vegetation markers.
+  (features.props||[]).forEach(function(prop){
+    var type=String(prop.type||"").toLowerCase(),x=Number(prop.x)-x0,z=Number(prop.z)-z0;
+    if(type==="tree"||type==="palm"){
+      var trunk=type==="palm"?.25:.32,top=type==="palm"?5.8:3.5,rad=type==="palm"?1.3:1.8;
+      var base=[x,0,z],tip=[x,top,z];
+      var segs=7;
+      for(var j=0;j<segs;j++){
+        var a=j/segs*Math.PI*2,b=(j+1)/segs*Math.PI*2;
+        pushQuad(P,N,C,[x+Math.cos(a)*trunk,0,z+Math.sin(a)*trunk],[x+Math.cos(b)*trunk,0,z+Math.sin(b)*trunk],[x+Math.cos(b)*trunk,top*.65,z+Math.sin(b)*trunk],[x+Math.cos(a)*trunk,top*.65,z+Math.sin(a)*trunk],[.34,.25,.16]);
+      }
+      if(type==="palm"){
+        for(var fr=0;fr<9;fr++){
+          var ang=fr/9*Math.PI*2,ex=x+Math.cos(ang)*rad*1.65,ez=z+Math.sin(ang)*rad*1.65;
+          var mid=[x+Math.cos(ang)*rad*.7,top+.15,z+Math.sin(ang)*rad*.7],end=[ex,top-.65,ez],side=[-Math.sin(ang)*.32,0,Math.cos(ang)*.32];
+          pushTri(P,N,C,[x,top,z],[mid[0]+side[0],mid[1],mid[2]+side[2]],end,[.24,.42,.27]);
+          pushTri(P,N,C,[x,top,z],[mid[0]-side[0],mid[1],mid[2]-side[2]],end,[.31,.51,.31]);
+        }
+      }else{
+        for(var layer=0;layer<3;layer++){
+          var cy=top*.55+layer*.66,r=rad*(1-layer*.22),sides=7;
+          for(var q=0;q<sides;q++){
+            var aa=q/sides*Math.PI*2,bb=(q+1)/sides*Math.PI*2;
+            pushTri(P,N,C,[x+Math.cos(aa)*r,cy,z+Math.sin(aa)*r],[x+Math.cos(bb)*r,cy,z+Math.sin(bb)*r],[x,cy+1.35,z],[.22+layer*.025,.39+layer*.035,.24]);
+          }
+        }
+      }
+    }else if(type==="lamp"||type==="signal"){
+      var rr=.10,hh=4.4;
+      pushQuad(P,N,C,[x-rr,.05,z-rr],[x+rr,.05,z-rr],[x+rr,hh,z+rr],[x-rr,hh,z+rr],[.25,.29,.29]);
+      pushQuad(P,N,C,[x-rr,.05,z-rr],[x-rr,.05,z+rr],[x-rr,hh,z+rr],[x-rr,hh,z-rr],[.32,.36,.36]);
+      addFlat(P,N,C,[[x-.45,z-.45],[x+.45,z-.45],[x+.45,z+.45],[x-.45,z+.45]],hh,[.93,.77,.47]);
+    }
+  });
+  // Spawn beacon.
+  var spawn=data.playerSpawn||{x:x0+size*.5,z:z0+size*.5},sx=spawn.x-x0,sz=spawn.z-z0;
+  for(var ring=0;ring<3;ring++){
+    var r0=ring===0?1.2:ring===1?2.2:3.2,baseY=.16+ring*.012,steps=28;
+    for(var ri=0;ri<steps;ri++){
+      var a0=ri/steps*Math.PI*2,a1=(ri+1)/steps*Math.PI*2;
+      pushTri(P,N,C,[sx,baseY,sz],[sx+Math.cos(a0)*r0,baseY,sz+Math.sin(a0)*r0],[sx+Math.cos(a1)*r0,baseY,sz+Math.sin(a1)*r0],ring===0?[.18,.82,.70]:[.10,.37,.34]);
+    }
+  }
+  // A small upright spawn beacon.
+  var beaconY=1.6;
+  for(var side=0;side<6;side++){
+    var a=side/6*Math.PI*2,b=(side+1)/6*Math.PI*2;
+    pushTri(P,N,C,[sx,.2,sz],[sx+Math.cos(a)*.28,beaconY,sz+Math.sin(a)*.28],[sx+Math.cos(b)*.28,beaconY,sz+Math.sin(b)*.28],[.25,.85,.72]);
+  }
+  var packed=new Float32Array(P.length/3*9);
+  for(var i=0,v=0;i<P.length;i+=3,v+=9){packed[v]=P[i];packed[v+1]=P[i+1];packed[v+2]=P[i+2];packed[v+3]=N[i];packed[v+4]=N[i+1];packed[v+5]=N[i+2];packed[v+6]=C[i];packed[v+7]=C[i+1];packed[v+8]=C[i+2]}
+  return{vertices:packed,count:P.length/3,spawn:[sx,0,sz],size:size};
+}
+function compile(type,source){var sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh)||"Shader compilation failed.");return sh}
+function initGL(){
+  gl=canvas.getContext("webgl",{antialias:true,alpha:false,stencil:false,depth:true,powerPreference:"high-performance"});
+  if(!gl)throw new Error("This browser could not create a WebGL context.");
+  var vs="attribute vec3 aPosition;attribute vec3 aNormal;attribute vec3 aColor;uniform mat4 uMvp;uniform vec3 uCamera;varying vec3 vNormal;varying vec3 vColor;varying float vDistance;void main(){vec4 p=vec4(aPosition,1.0);gl_Position=uMvp*p;vNormal=aNormal;vColor=aColor;vDistance=length(aPosition-uCamera);}";
+  var fs="precision mediump float;uniform vec3 uFogColor;varying vec3 vNormal;varying vec3 vColor;varying float vDistance;void main(){vec3 n=normalize(vNormal);vec3 sun=normalize(vec3(-0.42,0.86,0.30));float diffuse=max(dot(n,sun),0.0);float hemi=0.38+0.22*max(n.y,0.0);float light=hemi+diffuse*0.72;vec3 lit=vColor*light;float fog=smoothstep(190.0,430.0,vDistance);gl_FragColor=vec4(mix(lit,uFogColor,fog),1.0);}";
+  program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,vs));gl.attachShader(program,compile(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program)||"Shader link failed.");
+  gl.useProgram(program);buffer=gl.createBuffer();
+  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);
+}
+function upload(scene){
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,scene.vertices,gl.STATIC_DRAW);
+  var stride=36,pa=gl.getAttribLocation(program,"aPosition"),na=gl.getAttribLocation(program,"aNormal"),ca=gl.getAttribLocation(program,"aColor");
+  gl.enableVertexAttribArray(pa);gl.vertexAttribPointer(pa,3,gl.FLOAT,false,stride,0);
+  gl.enableVertexAttribArray(na);gl.vertexAttribPointer(na,3,gl.FLOAT,false,stride,12);
+  gl.enableVertexAttribArray(ca);gl.vertexAttribPointer(ca,3,gl.FLOAT,false,stride,24);
+  vertexCount=scene.count;target=[scene.spawn[0],3,scene.spawn[2]];
+}
+function identity(){var m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m}
+function multiply(a,b){var o=new Float32Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
+function perspective(fovy,aspect,near,far){var f=1/Math.tan(fovy/2),nf=1/(near-far),m=new Float32Array(16);m[0]=f/aspect;m[5]=f;m[10]=(far+near)*nf;m[11]=-1;m[14]=2*far*near*nf;return m}
+function lookAt(e,c,u){var z=[e[0]-c[0],e[1]-c[1],e[2]-c[2]],l=Math.hypot.apply(null,z);z=z.map(function(v){return v/l});var x=[u[1]*z[2]-u[2]*z[1],u[2]*z[0]-u[0]*z[2],u[0]*z[1]-u[1]*z[0]];l=Math.hypot.apply(null,x);x=x.map(function(v){return v/l});var y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]],m=identity();m[0]=x[0];m[1]=y[0];m[2]=z[0];m[4]=x[1];m[5]=y[1];m[6]=z[1];m[8]=x[2];m[9]=y[2];m[10]=z[2];m[12]=-(x[0]*e[0]+x[1]*e[1]+x[2]*e[2]);m[13]=-(y[0]*e[0]+y[1]*e[1]+y[2]*e[2]);m[14]=-(z[0]*e[0]+z[1]*e[1]+z[2]*e[2]);return m}
+function frame(){
+  if(!gl||!program||!vertexCount)return;
+  var rect=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,1.65),w=Math.max(1,Math.floor(rect.width*dpr)),h=Math.max(1,Math.floor(rect.height*dpr));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+  gl.viewport(0,0,w,h);gl.clearColor(fogColor[0],fogColor[1],fogColor[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  var cp=Math.cos(pitch),eye=[target[0]+Math.sin(yaw)*distance*cp,target[1]+Math.sin(pitch)*distance,target[2]+Math.cos(yaw)*distance*cp];
+  var view=lookAt(eye,target,[0,1,0]),proj=perspective(Math.PI/3,w/h,.5,900),mvp=multiply(proj,view);
+  gl.useProgram(program);gl.uniformMatrix4fv(gl.getUniformLocation(program,"uMvp"),false,mvp);gl.uniform3fv(gl.getUniformLocation(program,"uCamera"),eye);gl.uniform3fv(gl.getUniformLocation(program,"uFogColor"),fogColor);gl.drawArrays(gl.TRIANGLES,0,vertexCount);
+  requestAnimationFrame(frame);
+}
+function resetCamera(){yaw=.72;pitch=.62;distance=285;if(payload&&payload.playerSpawn){target=[payload.playerSpawn.x-payload.tile.x0,3,payload.playerSpawn.z-payload.tile.z0]} }
 function load(){
-  if(!ctx){setState("drawStatus","CANVAS UNAVAILABLE","bad");return}
-  $("reload").disabled=true;
-  setState("rpc","REQUESTING","wait");setState("tileStatus","LOADING","wait");setState("drawStatus","WAITING","wait");
-  $("detail").textContent="Reading tile 17_-1 from the original asset folder…";
+  $("reload").disabled=true;status("rpc","REQUESTING","wait");status("tileStatus","LOADING","wait");status("renderStatus","WAITING","wait");
+  $("detail").textContent="Resolving original road references and geometry from Drive…";
   google.script.run.withSuccessHandler(function(data){
     try{
-      if(!data||!data.ok||!data.tile||!data.features)throw new Error("The tile endpoint returned an incomplete response.");
+      if(!data||!data.ok||!data.tile||!data.features)throw new Error("The 3D world endpoint returned an incomplete chunk.");
       payload=data;
-      setState("rpc","CONNECTED","good");setState("tileStatus","LOADED","good");
-      $("tileTag").textContent="MIAMI · TILE "+data.tile.key;
-      $("fileSize").textContent=Number(data.tile.bytes||0).toLocaleString()+" bytes";
-      $("buildings").textContent=data.counts.buildings;
-      $("landcover").textContent=data.counts.landcover;
-      $("sidewalks").textContent=data.counts.sidewalks;
-      $("footways").textContent=data.counts.footways;
-      draw();
-      setState("drawStatus","DRAWING","good");
-      $("detail").textContent="Loaded "+data.tile.path+" · "+data.counts.buildings+" building footprints and "+data.counts.footways+" original footway features. Player spawn is marked in turquoise.";
-      $("reload").disabled=false;
+      if(!gl)initGL();
+      var scene=buildScene(data);upload(scene);
+      status("rpc","CONNECTED","good");status("tileStatus","LOADED","good");status("renderStatus","3D RENDERING","good");
+      $("tileTag").textContent="MIAMI · TILE "+data.tile.key;$("viewTag").textContent="WORLD VIEW · 3D";
+      $("fileSize").textContent=(JSON.stringify(data).length).toLocaleString()+" chars";
+      $("buildings").textContent=data.counts.buildings;$("roads").textContent=data.counts.roads;
+      $("landcover").textContent=data.counts.landcover;$("props").textContent=data.counts.props;
+      $("detail").textContent="Loaded "+data.tile.path+" with real road-graph segments, original building footprints, land cover and "+data.counts.props+" mapped prop locations.";
+      $("credit").textContent=data.attribution||"Original Miami map data.";
+      $("reload").disabled=false;resetCamera();frame();
     }catch(error){
-      setState("drawStatus","FAILED","bad");$("detail").textContent=error.message;$("reload").disabled=false;console.error(error);
+      status("renderStatus","FAILED","bad");$("detail").textContent=error&&error.message?error.message:String(error);
+      $("reload").disabled=false;console.error(error);
     }
   }).withFailureHandler(function(error){
-    setState("rpc","FAILED","bad");setState("tileStatus","FAILED","bad");
-    $("detail").textContent=error&&error.message?error.message:"Apps Script could not load the Miami tile.";
+    status("rpc","FAILED","bad");status("tileStatus","FAILED","bad");
+    $("detail").textContent=error&&error.message?error.message:"Apps Script could not load the original world chunk.";
     $("reload").disabled=false;
-  }).apiGetMiamiTilePreview("17_-1");
+  }).apiGetMiamiWorldTile("17_-1");
 }
-$("reload").addEventListener("click",load);
-window.addEventListener("resize",draw);
+canvas.addEventListener("pointerdown",function(e){drag={x:e.clientX,y:e.clientY};canvas.classList.add("dragging");canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener("pointermove",function(e){if(!drag)return;var dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;yaw-=dx*.006;pitch=Math.max(.12,Math.min(1.35,pitch+dy*.005));});
+function stopDrag(){drag=null;canvas.classList.remove("dragging")}
+canvas.addEventListener("pointerup",stopDrag);canvas.addEventListener("pointercancel",stopDrag);
+canvas.addEventListener("wheel",function(e){e.preventDefault();distance=Math.max(95,Math.min(560,distance*Math.exp(e.deltaY*.001))},{passive:false});
+canvas.addEventListener("dblclick",resetCamera);
+$("reload").addEventListener("click",load);$("reset").addEventListener("click",resetCamera);
+window.addEventListener("resize",function(){});
 load();
 })();
 </script>
