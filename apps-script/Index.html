@@ -92,7 +92,7 @@ button:disabled{opacity:.55;cursor:wait}
 "use strict";
 var canvas=document.getElementById("world"),gl=null,program=null,buffer=null,vertexCount=0,payload=null;
 var $=function(id){return document.getElementById(id)};
-var yaw=.72,pitch=.62,distance=285,target=[100,0,100],drag=null,lastTime=0;
+var yaw=.72,pitch=.62,distance=285,target=[100,0,100],drag=null,loopStarted=false;
 var fogColor=[.075,.13,.15];
 function status(id,text,kind){$(id).textContent=text;$(id).className="value "+(kind||"")}
 function color(hex){
@@ -105,7 +105,7 @@ function pushTri(P,N,C,a,b,c,col){
   var ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2];
   var vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
   var nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,l=Math.hypot(nx,ny,nz)||1;
-  nx/=l;ny/=l;nz/=l;
+  nx/=l;ny/=l;nz/=l;if(ny<-.65){nx=-nx;ny=-ny;nz=-nz;}
   for(var i=0;i<3;i++){var p=i===0?a:i===1?b:c;P.push(p[0],p[1],p[2]);N.push(nx,ny,nz);C.push(col[0],col[1],col[2])}
 }
 function pushQuad(P,N,C,a,b,c,d,col){pushTri(P,N,C,a,b,c,col);pushTri(P,N,C,a,c,d,col)}
@@ -330,7 +330,7 @@ function load(){
       $("landcover").textContent=data.counts.landcover;$("props").textContent=data.counts.props;
       $("detail").textContent="Loaded "+data.tile.path+" with real road-graph segments, original building footprints, land cover and "+data.counts.props+" mapped prop locations.";
       $("credit").textContent=data.attribution||"Original Miami map data.";
-      $("reload").disabled=false;resetCamera();frame();
+      $("reload").disabled=false;resetCamera();if(!loopStarted){loopStarted=true;frame();}
     }catch(error){
       status("renderStatus","FAILED","bad");$("detail").textContent=error&&error.message?error.message:String(error);
       $("reload").disabled=false;console.error(error);
