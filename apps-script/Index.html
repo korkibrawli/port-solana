@@ -633,6 +633,10 @@ function updateActivities(){
   });
 }
 function interact(){
+  // Accept a new courier contract first; the next E near the sedan enters it.
+  if(!vehicle.active&&(missionState==="available"||missionState==="complete")){
+    startCourierJob();return;
+  }
   if(vehicle.active){
     var sides=[-1,1],exited=false;
     for(var i=0;i<sides.length;i++){
