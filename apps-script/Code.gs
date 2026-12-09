@@ -451,3 +451,70 @@ function auditOriginalMapAssets() {
   Logger.log(JSON.stringify(report, null, 2));
   return report;
 }
+
+
+/** Return a compact description of a JSON value without dumping full tile data. */
+function describeJsonShape_(value, depth) {
+  if (value === null) return "null";
+  if (Array.isArray(value)) {
+    const result = { type: "array", length: value.length };
+    if (value.length && depth < 3) result.sample = describeJsonShape_(value[0], depth + 1);
+    return result;
+  }
+  if (typeof value === "object") {
+    const result = { type: "object", keys: Object.keys(value).slice(0, 30) };
+    if (depth < 3) {
+      result.fields = {};
+      Object.keys(value).slice(0, 20).forEach(function(key) {
+        result.fields[key] = describeJsonShape_(value[key], depth + 1);
+      });
+    }
+    return result;
+  }
+  if (typeof value === "string") {
+    return { type: "string", sample: value.length > 90 ? value.substring(0, 90) + "…" : value };
+  }
+  return { type: typeof value, sample: value };
+}
+
+/**
+ * Samples Miami tile JSON files and prints their structure only.
+ * This avoids the large log produced by the full model dependency audit.
+ */
+function summarizeMiamiTileSchema() {
+  const root = DriveApp.getFolderById(PS_EXTRACTED_ASSET_FOLDER_ID);
+  const indexFiles = root.getFilesByName("PORT_SOLANA_ASSET_INDEX.json");
+  if (!indexFiles.hasNext()) throw new Error("Asset index not found. Build it first.");
+
+  const manifest = JSON.parse(indexFiles.next().getBlob().getDataAsString("UTF-8"));
+  const tiles = manifest.files.filter(function(item) {
+    return /^miami\/tiles\/.*\.json$/i.test(item.path);
+  }).sort(function(a, b) { return a.path.localeCompare(b.path); });
+
+  if (!tiles.length) throw new Error("No Miami tile JSON files were found in the asset index.");
+
+  const wanted = [0, Math.floor((tiles.length - 1) / 3), Math.floor((tiles.length - 1) * 2 / 3), tiles.length - 1];
+  const seen = {};
+  const samples = [];
+
+  wanted.forEach(function(index) {
+    const item = tiles[index];
+    if (!item || seen[item.id]) return;
+    seen[item.id] = true;
+    const data = JSON.parse(DriveApp.getFileById(item.id).getBlob().getDataAsString("UTF-8"));
+    samples.push({
+      path: item.path,
+      bytes: item.bytes,
+      shape: describeJsonShape_(data, 0)
+    });
+  });
+
+  const result = {
+    ok: true,
+    tileCount: tiles.length,
+    sampleCount: samples.length,
+    samples: samples
+  };
+  Logger.log(JSON.stringify(result, null, 2));
+  return result;
+}
