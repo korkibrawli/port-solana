@@ -786,7 +786,7 @@ function inspectMiamiSpawnTile() {
  */
 function apiGetMiamiTilePreview(tileKey) {
   const key = tileKey == null || tileKey === "" ? "17_-1" : String(tileKey);
-  const match = key.match(/^(-?\\d+)_(-?\\d+)$/);
+  const match = key.match(/^(-?\d+)_(-?\d+)$/);
   if (!match) throw new Error("Invalid tile key. Use a coordinate pair such as 17_-1.");
 
   const root = DriveApp.getFolderById(PS_EXTRACTED_ASSET_FOLDER_ID);
