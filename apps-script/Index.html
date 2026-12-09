@@ -45,7 +45,9 @@ button:disabled{opacity:.55;cursor:wait}
 <div class="status"><span class="label">GLB structure</span><span class="value wait" id="glb">WAITING</span></div>
 <div class="status"><span class="label">WebGL draw</span><span class="value wait" id="draw">WAITING</span></div>
 <div class="status"><span class="label">File size</span><span class="value" id="size">—</span></div>
-<div class="status"><span class="label">Model geometry</span><span class="value" id="geometry">—</span></div>\n<div class="status"><span class="label">Google Drive package</span><span class="value wait" id="drive">CHECKING</span></div>\n<div class="status"><span class="label">Drive file</span><span class="value" id="drivefile">—</span></div>
+<div class="status"><span class="label">Model geometry</span><span class="value" id="geometry">—</span></div>
+<div class="status"><span class="label">Google Drive package</span><span class="value wait" id="drive">CHECKING</span></div>
+<div class="status"><span class="label">Drive file</span><span class="value" id="drivefile">—</span></div>
 <button id="retry">RETRY ASSET TEST</button>
 <p class="note" id="detail">The test uses a small self-contained model from the original asset archive. It is a transport and rendering proof, not the full city yet.</p>
 </section>
@@ -147,6 +149,7 @@ function run(){
 }
 $("retry").addEventListener("click",run);
 run();
+checkDrive();
 })();
 </script>
 </body>
