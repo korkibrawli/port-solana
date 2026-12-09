@@ -52,13 +52,13 @@ button:disabled{opacity:.55;cursor:wait}
   <div class="topline"><div class="kicker">PORT SOLANA · ORIGINAL MIAMI WORLD</div><div class="version">APPS SCRIPT BUILD · 3D CHUNK 01</div></div>
   <header>
     <h1>Miami, in 3D.</h1>
-    <p class="sub">Original building footprints, land surfaces, footpaths and road-graph segments, assembled into an interactive 3D scene. Drag to orbit, scroll to zoom.</p>
+    <p class="sub">A small playable walk-around demo built on the original Miami map chunk. Explore the streets around the spawn point; tomorrow we continue with streamed city chunks and original asset detail.</p>
   </header>
   <div class="layout">
     <section class="stage">
       <div class="hud"><span class="tag" id="tileTag">MIAMI · TILE 17_-1</span><span class="tag" id="viewTag">WORLD VIEW · LOADING</span></div>
       <canvas id="world" aria-label="Interactive 3D view of original Miami map geometry"></canvas>
-      <div class="controls"><span class="hint">DRAG · ORBIT</span><span class="hint">SCROLL · ZOOM</span><span class="hint">DOUBLE CLICK · RESET</span></div>
+      <div class="controls"><span class="hint">WASD / ZQSD · WALK</span><span class="hint">SHIFT · RUN</span><span class="hint">DRAG · CAMERA</span></div>
     </section>
     <aside class="panel" aria-live="polite">
       <h2>World chunk</h2>
@@ -66,6 +66,8 @@ button:disabled{opacity:.55;cursor:wait}
       <div class="status"><span class="label">Original tile</span><span class="value wait" id="tileStatus">WAITING</span></div>
       <div class="status"><span class="label">3D renderer</span><span class="value wait" id="renderStatus">WAITING</span></div>
       <div class="status"><span class="label">Tile payload</span><span class="value" id="fileSize">—</span></div>
+      <div class="status"><span class="label">Player</span><span class="value good" id="playerState">AT SPAWN</span></div>
+      <div class="status"><span class="label">Position</span><span class="value" id="playerPosition">—</span></div>
       <div class="stats">
         <div class="stat"><strong id="buildings">—</strong><span>Buildings</span></div>
         <div class="stat"><strong id="roads">—</strong><span>Road edges</span></div>
@@ -83,6 +85,7 @@ button:disabled{opacity:.55;cursor:wait}
         <button class="secondary" id="reset">RESET CAMERA</button>
       </div>
       <p class="note" id="detail">Loading the original Miami world chunk from Drive…</p>
+      <p class="note">Move: W / A / S / D or Z / Q / S / D, or arrow keys. Hold Shift to run. Drag the scene to turn the camera. Walking is limited to this first 200 m tile for tonight’s demo.</p>
       <p class="footer" id="credit">Original map data attribution will appear here.</p>
     </aside>
   </div>
@@ -90,9 +93,11 @@ button:disabled{opacity:.55;cursor:wait}
 <script>
 (function(){
 "use strict";
-var canvas=document.getElementById("world"),gl=null,program=null,buffer=null,vertexCount=0,payload=null;
+var canvas=document.getElementById("world"),gl=null,program=null,buffer=null,playerBuffer=null,vertexCount=0,payload=null,buildingPolys=[];
+var player={x:0,z:0,heading:0,phase:0,moving:false};
+var keys=Object.create(null),worldSize=200,lastFrame=0,lastHudUpdate=0;
 var $=function(id){return document.getElementById(id)};
-var yaw=.72,pitch=.62,distance=285,target=[100,0,100],drag=null,loopStarted=false;
+var yaw=.72,pitch=.48,distance=22,target=[100,0,100],drag=null,loopStarted=false;
 var fogColor=[.075,.13,.15];
 function status(id,text,kind){$(id).textContent=text;$(id).className="value "+(kind||"")}
 function color(hex){
@@ -280,40 +285,194 @@ function buildScene(data){
   for(var i=0,v=0;i<P.length;i+=3,v+=9){packed[v]=P[i];packed[v+1]=P[i+1];packed[v+2]=P[i+2];packed[v+3]=N[i];packed[v+4]=N[i+1];packed[v+5]=N[i+2];packed[v+6]=C[i];packed[v+7]=C[i+1];packed[v+8]=C[i+2]}
   return{vertices:packed,count:P.length/3,spawn:[sx,0,sz],size:size};
 }
+
+function pointInPolygon(x,z,poly){
+  var inside=false;
+  for(var i=0,j=poly.length-1;i<poly.length;j=i++){
+    var xi=poly[i][0],zi=poly[i][1],xj=poly[j][0],zj=poly[j][1];
+    var crosses=((zi>z)!==(zj>z))&&(x<(xj-xi)*(z-zi)/((zj-zi)||1e-9)+xi);
+    if(crosses)inside=!inside;
+  }
+  return inside;
+}
+function isBlocked(x,z){
+  var radius=.62;
+  if(x<radius+0.4||z<radius+0.4||x>worldSize-radius-.4||z>worldSize-radius-.4)return true;
+  for(var i=0;i<buildingPolys.length;i++){
+    var poly=buildingPolys[i];
+    if(pointInPolygon(x,z,poly))return true;
+    for(var a=0;a<8;a++){
+      var ang=a*Math.PI/4;
+      if(pointInPolygon(x+Math.cos(ang)*radius,z+Math.sin(ang)*radius,poly))return true;
+    }
+  }
+  return false;
+}
+function setupPlayer(data,scene){
+  var scale=Number(data.tile.geometryScale)||.1,x0=Number(data.tile.x0)||0,z0=Number(data.tile.z0)||0;
+  player.x=scene.spawn[0];player.z=scene.spawn[2];player.heading=0;player.phase=0;player.moving=false;
+  worldSize=scene.size;
+  buildingPolys=(data.features.buildings||[]).map(function(f){return localPolygon(f,scale,x0,z0)}).filter(function(p){return p.length>=3});
+  target=[player.x,1.15,player.z];
+}
+function addPlayerBox(P,N,C,cx,cy,cz,sx,sy,sz,col){
+  var x0=cx-sx/2,x1=cx+sx/2,y0=cy-sy/2,y1=cy+sy/2,z0=cz-sz/2,z1=cz+sz/2;
+  var v=[
+    [x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],
+    [x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]
+  ];
+  pushQuad(P,N,C,v[0],v[1],v[2],v[3],col);
+  pushQuad(P,N,C,v[5],v[4],v[7],v[6],col);
+  pushQuad(P,N,C,v[4],v[0],v[3],v[7],col);
+  pushQuad(P,N,C,v[1],v[5],v[6],v[2],col);
+  pushQuad(P,N,C,v[3],v[2],v[6],v[7],col);
+  pushQuad(P,N,C,v[4],v[5],v[1],v[0],col);
+}
+function addPlayerSegment(P,N,C,a,b,radius,depth,col){
+  var dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],len=Math.hypot(dx,dy,dz)||1;
+  var d=[dx/len,dy/len,dz/len],ref=Math.abs(d[1])>.92?[0,0,1]:[0,1,0];
+  var ux=d[1]*ref[2]-d[2]*ref[1],uy=d[2]*ref[0]-d[0]*ref[2],uz=d[0]*ref[1]-d[1]*ref[0];
+  var ul=Math.hypot(ux,uy,uz)||1;ux=ux/ul*radius;uy=uy/ul*radius;uz=uz/ul*radius;
+  var vx=d[1]*uz-d[2]*uy,vy=d[2]*ux-d[0]*uz,vz=d[0]*uy-d[1]*ux;
+  var vl=Math.hypot(vx,vy,vz)||1;vx=vx/vl*depth/2;vy=vy/vl*depth/2;vz=vz/vl*depth/2;
+  function corner(p,s,t){return[p[0]+ux*s+vx*t,p[1]+uy*s+vy*t,p[2]+uz*s+vz*t]}
+  var A=[corner(a,1,1),corner(a,-1,1),corner(a,-1,-1),corner(a,1,-1)];
+  var B=[corner(b,1,1),corner(b,-1,1),corner(b,-1,-1),corner(b,1,-1)];
+  pushQuad(P,N,C,A[0],A[1],A[2],A[3],col);
+  pushQuad(P,N,C,B[3],B[2],B[1],B[0],col);
+  for(var i=0;i<4;i++)pushQuad(P,N,C,A[i],A[(i+1)%4],B[(i+1)%4],B[i],col);
+}
+function addPlayerSphere(P,N,C,cx,cy,cz,radius,col){
+  var rings=7,segs=10;
+  for(var r=0;r<rings;r++){
+    var t0=r/rings*Math.PI,t1=(r+1)/rings*Math.PI;
+    for(var s=0;s<segs;s++){
+      var p0=s/segs*Math.PI*2,p1=(s+1)/segs*Math.PI*2;
+      function point(t,p){return[cx+Math.sin(t)*Math.cos(p)*radius,cy+Math.cos(t)*radius,cz+Math.sin(t)*Math.sin(p)*radius]}
+      var a=point(t0,p0),b=point(t1,p0),c=point(t1,p1),d=point(t0,p1);
+      pushTri(P,N,C,a,b,c,col);pushTri(P,N,C,a,c,d,col);
+    }
+  }
+}
+function makePlayerVertices(){
+  var P=[],N=[],C=[],step=player.moving?Math.sin(player.phase):0,bob=player.moving?Math.abs(Math.sin(player.phase*2))*.035:0;
+  var leftSwing=step*.23,rightSwing=-step*.23;
+  var pants=[.12,.17,.20],shirt=[.10,.49,.48],shirtLight=[.16,.66,.61],skin=[.72,.48,.34],shoes=[.08,.11,.13];
+  // Legs and shoes.
+  [-1,1].forEach(function(side){
+    var swing=side<0?leftSwing:rightSwing,x=side*.145;
+    var hip=[x,.88,0],knee=[x,.46,swing*.55],ankle=[x,.13,swing];
+    addPlayerSegment(P,N,C,hip,knee,.105,.17,pants);
+    addPlayerSegment(P,N,C,knee,ankle,.085,.14,pants);
+    addPlayerBox(P,N,C,x,.085,swing-.10,.23,.15,.34,shoes);
+  });
+  // Torso, neck and head.
+  addPlayerBox(P,N,C,0,1.25+bob,0,.53,.70,.30,shirt);
+  addPlayerBox(P,N,C,0,1.62+bob,0,.16,.16,.16,skin);
+  addPlayerSphere(P,N,C,0,1.86+bob,0,.205,skin);
+  // Hair cap and face details.
+  addPlayerBox(P,N,C,0,2.015+bob,.015,.34,.09,.31,[.075,.085,.085]);
+  addPlayerBox(P,N,C,-.072,1.88+bob,-.188,.035,.035,.018,[.035,.045,.05]);
+  addPlayerBox(P,N,C,.072,1.88+bob,-.188,.035,.035,.018,[.035,.045,.05]);
+  // Small backpack behind the shoulders.
+  addPlayerBox(P,N,C,0,1.31+bob,.205,.34,.42,.14,[.12,.27,.27]);
+  // Swinging arms.
+  [-1,1].forEach(function(side){
+    var swing=side<0?rightSwing:leftSwing;
+    var shoulder=[side*.31,1.48+bob,0];
+    var elbow=[side*.36,1.12+bob,swing*.75];
+    var wrist=[side*.37,.86+bob,swing*1.25];
+    addPlayerSegment(P,N,C,shoulder,elbow,.105,.16,shirtLight);
+    addPlayerSegment(P,N,C,elbow,wrist,.085,.13,shirt);
+    addPlayerSphere(P,N,C,wrist[0],wrist[1],wrist[2],.085,skin);
+  });
+  // Transform the little character from local forward (-Z) into the world.
+  var c=Math.cos(player.heading),s=Math.sin(player.heading),packed=new Float32Array(P.length/3*9);
+  for(var i=0,v=0;i<P.length;i+=3,v+=9){
+    var lx=P[i],ly=P[i+1],lz=P[i+2];
+    packed[v]=player.x+lx*c+lz*s;
+    packed[v+1]=ly;
+    packed[v+2]=player.z-lx*s+lz*c;
+    var nx=N[i],ny=N[i+1],nz=N[i+2];
+    packed[v+3]=nx*c+nz*s;packed[v+4]=ny;packed[v+5]=-nx*s+nz*c;
+    packed[v+6]=C[i];packed[v+7]=C[i+1];packed[v+8]=C[i+2];
+  }
+  return{vertices:packed,count:P.length/3};
+}
+function updatePlayer(dt){
+  var forward=(keys.w||keys.z||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
+  var side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.q||keys.arrowleft?1:0);
+  var moving=forward!==0||side!==0;
+  player.moving=moving;
+  if(!moving)return;
+  var fl=Math.hypot(forward,side)||1;forward/=fl;side/=fl;
+  var fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);
+  var dx=(fx*forward+rx*side),dz=(fz*forward+rz*side);
+  var speed=keys.shift?7.2:4.5;
+  dx*=speed*dt;dz*=speed*dt;
+  var nx=player.x+dx,nz=player.z+dz,moved=false;
+  if(!isBlocked(nx,player.z)){player.x=nx;moved=true}
+  if(!isBlocked(player.x,nz)){player.z=nz;moved=true}
+  if(moved){
+    player.heading=Math.atan2(-dx,-dz);
+    player.phase+=dt*(keys.shift?13:9);
+  }
+  if(performance.now()-lastHudUpdate>180){
+    $("playerState").textContent=keys.shift?"RUNNING":(moved?"WALKING":"BLOCKED");
+    $("playerPosition").textContent=player.x.toFixed(1)+" m · "+player.z.toFixed(1)+" m";
+    lastHudUpdate=performance.now();
+  }
+}
+function bindGeometryAttributes(targetBuffer){
+  gl.bindBuffer(gl.ARRAY_BUFFER,targetBuffer);
+  var stride=36,pa=gl.getAttribLocation(program,"aPosition"),na=gl.getAttribLocation(program,"aNormal"),ca=gl.getAttribLocation(program,"aColor");
+  gl.enableVertexAttribArray(pa);gl.vertexAttribPointer(pa,3,gl.FLOAT,false,stride,0);
+  gl.enableVertexAttribArray(na);gl.vertexAttribPointer(na,3,gl.FLOAT,false,stride,12);
+  gl.enableVertexAttribArray(ca);gl.vertexAttribPointer(ca,3,gl.FLOAT,false,stride,24);
+}
+
 function compile(type,source){var sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh)||"Shader compilation failed.");return sh}
 function initGL(){
   gl=canvas.getContext("webgl",{antialias:true,alpha:false,stencil:false,depth:true,powerPreference:"high-performance"});
   if(!gl)throw new Error("This browser could not create a WebGL context.");
   var vs="attribute vec3 aPosition;attribute vec3 aNormal;attribute vec3 aColor;uniform mat4 uMvp;uniform vec3 uCamera;varying vec3 vNormal;varying vec3 vColor;varying float vDistance;void main(){vec4 p=vec4(aPosition,1.0);gl_Position=uMvp*p;vNormal=aNormal;vColor=aColor;vDistance=length(aPosition-uCamera);}";
-  var fs="precision mediump float;uniform vec3 uFogColor;varying vec3 vNormal;varying vec3 vColor;varying float vDistance;void main(){vec3 n=normalize(vNormal);vec3 sun=normalize(vec3(-0.42,0.86,0.30));float diffuse=max(dot(n,sun),0.0);float hemi=0.38+0.22*max(n.y,0.0);float light=hemi+diffuse*0.72;vec3 lit=vColor*light;float fog=smoothstep(190.0,430.0,vDistance);gl_FragColor=vec4(mix(lit,uFogColor,fog),1.0);}";
+  var fs="precision mediump float;uniform vec3 uFogColor;varying vec3 vNormal;varying vec3 vColor;varying float vDistance;void main(){vec3 n=normalize(vNormal);vec3 sun=normalize(vec3(-0.42,0.86,0.30));float diffuse=max(dot(n,sun),0.0);float hemi=0.38+0.22*max(n.y,0.0);float light=hemi+diffuse*0.72;vec3 lit=vColor*light;float fog=smoothstep(85.0,230.0,vDistance);gl_FragColor=vec4(mix(lit,uFogColor,fog),1.0);}";
   program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,vs));gl.attachShader(program,compile(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program)||"Shader link failed.");
-  gl.useProgram(program);buffer=gl.createBuffer();
+  gl.useProgram(program);buffer=gl.createBuffer();playerBuffer=gl.createBuffer();
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);
 }
 function upload(scene){
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,scene.vertices,gl.STATIC_DRAW);
-  var stride=36,pa=gl.getAttribLocation(program,"aPosition"),na=gl.getAttribLocation(program,"aNormal"),ca=gl.getAttribLocation(program,"aColor");
-  gl.enableVertexAttribArray(pa);gl.vertexAttribPointer(pa,3,gl.FLOAT,false,stride,0);
-  gl.enableVertexAttribArray(na);gl.vertexAttribPointer(na,3,gl.FLOAT,false,stride,12);
-  gl.enableVertexAttribArray(ca);gl.vertexAttribPointer(ca,3,gl.FLOAT,false,stride,24);
-  vertexCount=scene.count;target=[scene.spawn[0],3,scene.spawn[2]];
+  bindGeometryAttributes(buffer);
+  vertexCount=scene.count;
+  setupPlayer(payload,scene);
 }
 function identity(){var m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m}
 function multiply(a,b){var o=new Float32Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
 function perspective(fovy,aspect,near,far){var f=1/Math.tan(fovy/2),nf=1/(near-far),m=new Float32Array(16);m[0]=f/aspect;m[5]=f;m[10]=(far+near)*nf;m[11]=-1;m[14]=2*far*near*nf;return m}
 function lookAt(e,c,u){var z=[e[0]-c[0],e[1]-c[1],e[2]-c[2]],l=Math.hypot.apply(null,z);z=z.map(function(v){return v/l});var x=[u[1]*z[2]-u[2]*z[1],u[2]*z[0]-u[0]*z[2],u[0]*z[1]-u[1]*z[0]];l=Math.hypot.apply(null,x);x=x.map(function(v){return v/l});var y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]],m=identity();m[0]=x[0];m[1]=y[0];m[2]=z[0];m[4]=x[1];m[5]=y[1];m[6]=z[1];m[8]=x[2];m[9]=y[2];m[10]=z[2];m[12]=-(x[0]*e[0]+x[1]*e[1]+x[2]*e[2]);m[13]=-(y[0]*e[0]+y[1]*e[1]+y[2]*e[2]);m[14]=-(z[0]*e[0]+z[1]*e[1]+z[2]*e[2]);return m}
-function frame(){
+function frame(now){
   if(!gl||!program||!vertexCount)return;
-  var rect=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,1.65),w=Math.max(1,Math.floor(rect.width*dpr)),h=Math.max(1,Math.floor(rect.height*dpr));
+  now=now||performance.now();
+  var dt=lastFrame?Math.min(.05,(now-lastFrame)/1000):0;
+  lastFrame=now;
+  updatePlayer(dt);
+  target=[player.x,1.12,player.z];
+
+  var rect=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,1.5),w=Math.max(1,Math.floor(rect.width*dpr)),h=Math.max(1,Math.floor(rect.height*dpr));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
   gl.viewport(0,0,w,h);gl.clearColor(fogColor[0],fogColor[1],fogColor[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   var cp=Math.cos(pitch),eye=[target[0]+Math.sin(yaw)*distance*cp,target[1]+Math.sin(pitch)*distance,target[2]+Math.cos(yaw)*distance*cp];
-  var view=lookAt(eye,target,[0,1,0]),proj=perspective(Math.PI/3,w/h,.5,900),mvp=multiply(proj,view);
-  gl.useProgram(program);gl.uniformMatrix4fv(gl.getUniformLocation(program,"uMvp"),false,mvp);gl.uniform3fv(gl.getUniformLocation(program,"uCamera"),eye);gl.uniform3fv(gl.getUniformLocation(program,"uFogColor"),fogColor);gl.drawArrays(gl.TRIANGLES,0,vertexCount);
+  var view=lookAt(eye,target,[0,1,0]),proj=perspective(Math.PI/3,w/h,.35,500),mvp=multiply(proj,view);
+  gl.useProgram(program);gl.uniformMatrix4fv(gl.getUniformLocation(program,"uMvp"),false,mvp);gl.uniform3fv(gl.getUniformLocation(program,"uCamera"),eye);gl.uniform3fv(gl.getUniformLocation(program,"uFogColor"),fogColor);
+  bindGeometryAttributes(buffer);gl.drawArrays(gl.TRIANGLES,0,vertexCount);
+  var avatar=makePlayerVertices();
+  gl.bindBuffer(gl.ARRAY_BUFFER,playerBuffer);gl.bufferData(gl.ARRAY_BUFFER,avatar.vertices,gl.DYNAMIC_DRAW);
+  bindGeometryAttributes(playerBuffer);gl.drawArrays(gl.TRIANGLES,0,avatar.count);
   requestAnimationFrame(frame);
 }
-function resetCamera(){yaw=.72;pitch=.62;distance=285;if(payload&&payload.playerSpawn){target=[payload.playerSpawn.x-payload.tile.x0,3,payload.playerSpawn.z-payload.tile.z0]} }
+function resetCamera(){yaw=.72;pitch=.48;distance=22;if(payload){target=[player.x,1.12,player.z]}}
 function load(){
   $("reload").disabled=true;status("rpc","REQUESTING","wait");status("tileStatus","LOADING","wait");status("renderStatus","WAITING","wait");
   $("detail").textContent="Resolving original road references and geometry from Drive…";
@@ -345,9 +504,17 @@ canvas.addEventListener("pointerdown",function(e){drag={x:e.clientX,y:e.clientY}
 canvas.addEventListener("pointermove",function(e){if(!drag)return;var dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;yaw-=dx*.006;pitch=Math.max(.12,Math.min(1.35,pitch+dy*.005));});
 function stopDrag(){drag=null;canvas.classList.remove("dragging")}
 canvas.addEventListener("pointerup",stopDrag);canvas.addEventListener("pointercancel",stopDrag);
-canvas.addEventListener("wheel",function(e){e.preventDefault();distance=Math.max(95,Math.min(560,distance*Math.exp(e.deltaY*.001)))},{passive:false});
+canvas.addEventListener("wheel",function(e){e.preventDefault();distance=Math.max(9,Math.min(70,distance*Math.exp(e.deltaY*.001)))},{passive:false});
 canvas.addEventListener("dblclick",resetCamera);
 $("reload").addEventListener("click",load);$("reset").addEventListener("click",resetCamera);
+var movementKeys=["w","a","s","d","z","q","arrowup","arrowdown","arrowleft","arrowright","shift"];
+window.addEventListener("keydown",function(e){
+  var k=String(e.key||"").toLowerCase();
+  if(movementKeys.indexOf(k)>=0){keys[k]=true;e.preventDefault()}
+});
+window.addEventListener("keyup",function(e){var k=String(e.key||"").toLowerCase();keys[k]=false});
+window.addEventListener("blur",function(){keys=Object.create(null);player.moving=false});
+document.addEventListener("visibilitychange",function(){if(document.hidden){keys=Object.create(null);player.moving=false}});
 window.addEventListener("resize",function(){});
 load();
 })();
