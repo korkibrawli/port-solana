@@ -142,3 +142,77 @@ function inspectDriveAssetArchive() {
   Logger.log(JSON.stringify(summary, null, 2));
   return summary;
 }
+
+
+/**
+ * Inspects the already-extracted Drive folder. It lists metadata only:
+ * no ZIP extraction and no downloading of model/texture contents.
+ */
+const PS_EXTRACTED_ASSET_FOLDER_ID = "1-aB_KtjVXaKo-rXCrMyioUKZL-re8E8T";
+
+function inspectExtractedAssetFolder() {
+  const root = DriveApp.getFolderById(PS_EXTRACTED_ASSET_FOLDER_ID);
+  const countsByExtension = {};
+  const bytesByExtension = {};
+  const folderCounts = {};
+  const examples = [];
+  let fileCount = 0;
+  let totalBytes = 0;
+  const queue = [{ folder: root, relativePath: "" }];
+  const started = Date.now();
+  const maxFiles = 1500;
+  const maxMillis = 240000;
+
+  while (queue.length) {
+    if (Date.now() - started > maxMillis) {
+      throw new Error("Stopped safely before timeout. Files scanned: " + fileCount + ". We will continue with a paged scan.");
+    }
+
+    const current = queue.shift();
+    const folders = current.folder.getFolders();
+    while (folders.hasNext()) {
+      const child = folders.next();
+      const childPath = current.relativePath ? current.relativePath + "/" + child.getName() : child.getName();
+      queue.push({ folder: child, relativePath: childPath });
+      folderCounts[childPath] = (folderCounts[childPath] || 0) + 1;
+    }
+
+    const files = current.folder.getFiles();
+    while (files.hasNext()) {
+      const file = files.next();
+      fileCount++;
+      if (fileCount > maxFiles) {
+        throw new Error("Safety limit reached (" + maxFiles + " files). We will switch to a paged scan.");
+      }
+      const name = file.getName();
+      const dot = name.lastIndexOf(".");
+      const ext = dot >= 0 ? name.substring(dot + 1).toLowerCase() : "(no extension)";
+      const size = file.getSize();
+      totalBytes += size;
+      countsByExtension[ext] = (countsByExtension[ext] || 0) + 1;
+      bytesByExtension[ext] = (bytesByExtension[ext] || 0) + size;
+
+      if (examples.length < 60 && /\.(glb|gltf|fbx|obj|png|jpe?g|webp|ktx2?|json)$/i.test(name)) {
+        examples.push({
+          path: current.relativePath ? current.relativePath + "/" + name : name,
+          bytes: size,
+          mimeType: file.getMimeType()
+        });
+      }
+    }
+  }
+
+  const result = {
+    ok: true,
+    rootFolder: root.getName(),
+    fileCount: fileCount,
+    totalBytes: totalBytes,
+    totalMegabytes: Math.round(totalBytes / 1048576 * 100) / 100,
+    folderPaths: Object.keys(folderCounts).sort(),
+    countsByExtension: countsByExtension,
+    bytesByExtension: bytesByExtension,
+    representativeFiles: examples
+  };
+  Logger.log(JSON.stringify(result, null, 2));
+  return result;
+}
