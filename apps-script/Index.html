@@ -658,7 +658,7 @@ function interact(){
       if(!isBlocked(x,z)){player.x=x;player.z=z;player.heading=vehicle.heading;vehicle.active=false;vehicle.speed=0;exited=true;break}
     }
     if(!exited){$("detail").textContent="There is not enough room beside the car to get out.";return}
-    $("vehicleState").textContent="PARKED";$("playerState").textContent="ON FOOT";distance=12;pitch=.42;
+    $("vehicleState").textContent="PARKED";$("speedValue").textContent="0 km/h";$("playerState").textContent="ON FOOT";distance=12;pitch=.42;
     $("detail").textContent="You stepped out of the car. Walk up and press E to drive again.";
     return;
   }
