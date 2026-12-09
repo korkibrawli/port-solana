@@ -23,8 +23,15 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 canvas.dragging{cursor:grabbing}
 .hud{position:absolute;top:13px;left:14px;right:14px;display:flex;justify-content:space-between;gap:10px;pointer-events:none}
 .tag{background:#091518c9;border:1px solid #76908a7a;color:#e1efea;padding:8px 10px;border-radius:8px;font-size:10px;letter-spacing:.13em;font-weight:900;backdrop-filter:blur(8px)}
-.controls{position:absolute;bottom:14px;left:14px;display:flex;gap:7px;pointer-events:none}
+.controls{position:absolute;bottom:14px;left:14px;display:flex;gap:7px;pointer-events:none;flex-wrap:wrap;max-width:calc(100% - 28px)}
 .hint{background:#091518bf;color:#c4d3cf;border:1px solid #76908a55;padding:8px 10px;border-radius:8px;font-size:10px;backdrop-filter:blur(8px)}
+.mini-wrap{position:absolute;right:14px;top:60px;width:150px;height:150px;padding:5px;border-radius:12px;background:#081316d9;border:1px solid #8ca8a177;box-shadow:0 8px 28px #0007;pointer-events:none;z-index:2}
+canvas.mini{width:100%;height:100%;display:block;border-radius:8px;cursor:default}
+.pause-overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#061014b8;backdrop-filter:blur(5px);z-index:4;text-align:center}
+.pause-overlay.show{display:flex}
+.pause-card{padding:24px 34px;border:1px solid #83b7a5;border-radius:15px;background:#112329;box-shadow:0 16px 45px #0008}
+.pause-card strong{display:block;font-size:24px;letter-spacing:.12em}
+.pause-card span{display:block;color:#abc0bb;margin-top:8px;font-size:12px}
 .panel{border:1px solid #30444a;border-radius:17px;background:#111f24;padding:19px}
 .panel h2{margin:0 0 14px;font-size:15px;letter-spacing:.02em}
 .status{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #293a40;font-size:12px}
@@ -52,13 +59,15 @@ button:disabled{opacity:.55;cursor:wait}
   <div class="topline"><div class="kicker">PORT SOLANA · ORIGINAL MIAMI WORLD</div><div class="version">APPS SCRIPT BUILD · 3D CHUNK 01</div></div>
   <header>
     <h1>Miami, in 3D.</h1>
-    <p class="sub">A small playable walk-around demo built on the original Miami map chunk. Explore the streets around the spawn point; tomorrow we continue with streamed city chunks and original asset detail.</p>
+    <p class="sub">PORT SOLANA beta · Walk around the original Miami spawn area, drive a compact sedan, complete courier deliveries and collect city tokens. This is a one-tile gameplay test; the streamed city and original detailed assets remain the next development stage.</p>
   </header>
   <div class="layout">
     <section class="stage">
       <div class="hud"><span class="tag" id="tileTag">MIAMI · TILE 17_-1</span><span class="tag" id="viewTag">WORLD VIEW · LOADING</span></div>
+      <div class="mini-wrap"><canvas id="minimap" class="mini" width="220" height="220" aria-label="Mini map"></canvas></div>
       <canvas id="world" aria-label="Interactive 3D view of original Miami map geometry"></canvas>
-      <div class="controls"><span class="hint">WASD / ZQSD · WALK</span><span class="hint">SHIFT · RUN</span><span class="hint">DRAG · CAMERA</span></div>
+      <div class="pause-overlay" id="pauseOverlay"><div class="pause-card"><strong>PAUSED</strong><span>Press P or ESC to return to PORT SOLANA</span></div></div>
+      <div class="controls"><span class="hint">ZQSD · MOVE / DRIVE</span><span class="hint">E · ENTER / INTERACT</span><span class="hint">SHIFT · RUN</span><span class="hint">P · PAUSE</span></div>
     </section>
     <aside class="panel" aria-live="polite">
       <h2>World chunk</h2>
@@ -68,6 +77,10 @@ button:disabled{opacity:.55;cursor:wait}
       <div class="status"><span class="label">Tile payload</span><span class="value" id="fileSize">—</span></div>
       <div class="status"><span class="label">Player</span><span class="value good" id="playerState">AT SPAWN</span></div>
       <div class="status"><span class="label">Position</span><span class="value" id="playerPosition">—</span></div>
+      <div class="status"><span class="label">Wallet</span><span class="value good" id="cashValue">$500</span></div>
+      <div class="status"><span class="label">Vehicle</span><span class="value" id="vehicleState">PARKED</span></div>
+      <div class="status"><span class="label">Speed</span><span class="value" id="speedValue">0 km/h</span></div>
+      <div class="status"><span class="label">Activity</span><span class="value" id="missionValue">Courier job available</span></div>
       <div class="stats">
         <div class="stat"><strong id="buildings">—</strong><span>Buildings</span></div>
         <div class="stat"><strong id="roads">—</strong><span>Road edges</span></div>
@@ -85,7 +98,7 @@ button:disabled{opacity:.55;cursor:wait}
         <button class="secondary" id="reset">RESET CAMERA</button>
       </div>
       <p class="note" id="detail">Loading the original Miami world chunk from Drive…</p>
-      <p class="note">Move: W / A / S / D or Z / Q / S / D, or arrow keys. Hold Shift to run. Drag the scene to turn the camera. Walking is limited to this first 200 m tile for tonight’s demo.</p>
+      <p class="note">French AZERTY: Z forward, Q left, S back, D right. On foot, hold Shift to run. In the car, Z accelerates, S reverses/brakes, Q/D steer, Space handbrake. E enters or exits the car and accepts courier jobs. P pauses.</p>
       <p class="footer" id="credit">Original map data attribution will appear here.</p>
     </aside>
   </div>
