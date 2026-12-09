@@ -4,152 +4,216 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#0b1216">
-<title>PORT SOLANA — Asset Test</title>
+<title>PORT SOLANA — Miami Tile Preview</title>
 <style>
-:root{color-scheme:dark;font-family:Arial,Helvetica,sans-serif}
+:root{color-scheme:dark;font-family:Inter,Arial,Helvetica,sans-serif}
 *{box-sizing:border-box}
-html,body{margin:0;min-height:100%;background:#0b1216;color:#f3f5f6}
-body{padding:26px;display:grid;place-items:center}
-main{width:min(960px,100%)}
-.kicker{font-size:11px;font-weight:800;letter-spacing:.24em;color:#8ae0c5}
-h1{font-size:clamp(30px,6vw,54px);margin:10px 0 4px;letter-spacing:-.04em}
-.sub{color:#aab6bd;line-height:1.55;margin:0 0 22px}
-.layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.8fr);gap:18px}
-.preview{min-height:420px;border:1px solid #34434a;border-radius:16px;overflow:hidden;background:radial-gradient(ellipse at 50% 80%,#1b4b48 0%,#10252a 45%,#0e161b 100%);position:relative}
-canvas{display:block;width:100%;height:420px}
-.overlay{position:absolute;left:16px;top:14px;font-size:11px;letter-spacing:.15em;color:#c4d5d8;text-transform:uppercase}
-.panel{border:1px solid #34434a;border-radius:16px;background:#141e23;padding:20px}
-.status{display:flex;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid #2b3940;font-size:14px}
-.status:last-of-type{border:0}
-.label{color:#aab6bd}.value{font-weight:800;text-align:right}
-.wait{color:#ffd28a}.good{color:#86e1b6}.bad{color:#ff9a91}
-.note{margin:18px 0 0;color:#9eacb3;font-size:12px;line-height:1.6}
-button{margin-top:18px;width:100%;border:0;border-radius:10px;background:#8ae0c5;color:#09211d;padding:13px 16px;font-weight:800;font-size:14px;cursor:pointer}
+html,body{margin:0;min-height:100%;background:#091115;color:#eef4f2}
+body{padding:clamp(14px,3vw,34px)}
+main{width:min(1220px,100%);margin:0 auto}
+.kicker{font-size:10px;font-weight:800;letter-spacing:.24em;color:#83d9bd}
+header{margin:8px 0 22px}
+h1{font-size:clamp(30px,5vw,48px);letter-spacing:-.045em;margin:0 0 7px}
+.sub{margin:0;color:#a7b7b7;line-height:1.55;max-width:760px;font-size:14px}
+.layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,.8fr);gap:16px;align-items:stretch}
+.preview{position:relative;min-height:500px;border:1px solid #304148;border-radius:17px;overflow:hidden;background:#101d21;box-shadow:0 18px 55px #0005}
+canvas{display:block;width:100%;height:560px}
+.overlay{position:absolute;z-index:1;top:14px;left:15px;right:15px;display:flex;justify-content:space-between;gap:10px;pointer-events:none}
+.tag{font-size:10px;letter-spacing:.14em;font-weight:800;color:#d7e8e2;background:#091518ce;border:1px solid #50635d;padding:8px 10px;border-radius:8px}
+.panel{border:1px solid #304148;border-radius:17px;background:#111d22;padding:20px}
+.panel h2{margin:0 0 14px;font-size:15px;letter-spacing:.02em}
+.status{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #28383d;font-size:13px}
+.label{color:#9eafb1}.value{font-weight:800;text-align:right;font-size:12px}
+.wait{color:#ffd38a}.good{color:#85e0b8}.bad{color:#ff9b91}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:18px}
+.stat{background:#1a292e;border:1px solid #2b4145;border-radius:10px;padding:12px}
+.stat strong{display:block;font-size:24px;letter-spacing:-.04em}
+.stat span{display:block;margin-top:4px;color:#9eafb1;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+button{margin-top:18px;width:100%;border:0;border-radius:10px;background:#86dfc0;color:#09201a;padding:13px 16px;font-weight:900;font-size:12px;letter-spacing:.1em;cursor:pointer}
 button:disabled{opacity:.55;cursor:wait}
-@media(max-width:720px){body{padding:14px}.layout{grid-template-columns:1fr}.preview,canvas{min-height:320px;height:320px}}
+.note{margin:16px 0 0;color:#94a6a9;font-size:11px;line-height:1.6}
+.legend{display:flex;flex-wrap:wrap;gap:10px 14px;margin-top:14px;color:#aababb;font-size:11px}
+.key{display:inline-flex;align-items:center;gap:6px}
+.swatch{width:10px;height:10px;border-radius:3px;display:inline-block}
+.footer{margin-top:16px;color:#73878b;font-size:10px;line-height:1.5}
+@media(max-width:780px){.layout{grid-template-columns:1fr}.preview{min-height:380px}canvas{height:420px}.panel{padding:16px}}
 </style>
 </head>
 <body>
 <main>
-<div class="kicker">PORT SOLANA · ORIGINAL ASSET PIPELINE</div>
-<h1>First 3D asset test</h1>
-<p class="sub">Loading a real model from the original project archive through Apps Script, then drawing it in the page's WebGL canvas. No external host or CDN is used.</p>
-<div class="layout">
-<section class="preview">
-<div class="overlay">Original city model · live WebGL preview</div>
-<canvas id="scene" aria-label="3D preview of an original city asset"></canvas>
-</section>
-<section class="panel" aria-live="polite">
-<div class="status"><span class="label">Apps Script RPC</span><span class="value wait" id="rpc">WAITING</span></div>
-<div class="status"><span class="label">Binary asset</span><span class="value wait" id="binary">WAITING</span></div>
-<div class="status"><span class="label">GLB structure</span><span class="value wait" id="glb">WAITING</span></div>
-<div class="status"><span class="label">WebGL draw</span><span class="value wait" id="draw">WAITING</span></div>
-<div class="status"><span class="label">File size</span><span class="value" id="size">—</span></div>
-<div class="status"><span class="label">Model geometry</span><span class="value" id="geometry">—</span></div>
-<div class="status"><span class="label">Google Drive package</span><span class="value wait" id="drive">CHECKING</span></div>
-<div class="status"><span class="label">Drive file</span><span class="value" id="drivefile">—</span></div>
-<button id="retry">RETRY ASSET TEST</button>
-<p class="note" id="detail">The test uses a small self-contained model from the original asset archive. It is a transport and rendering proof, not the full city yet.</p>
-</section>
-</div>
+  <div class="kicker">PORT SOLANA · ORIGINAL MIAMI DATA</div>
+  <header>
+    <h1>Miami map geometry</h1>
+    <p class="sub">A live top-down preview of the original spawn-area tile, loaded from the preserved asset folder through Google Apps Script. No external libraries, CDNs, or runtime hosts are used.</p>
+  </header>
+  <div class="layout">
+    <section class="preview">
+      <div class="overlay">
+        <span class="tag" id="tileTag">MIAMI · TILE 17_-1</span>
+        <span class="tag">TOP-DOWN GEOMETRY</span>
+      </div>
+      <canvas id="map" aria-label="Top-down map preview showing original Miami buildings, land, sidewalks, footways and player spawn"></canvas>
+    </section>
+    <aside class="panel" aria-live="polite">
+      <h2>Tile diagnostics</h2>
+      <div class="status"><span class="label">Apps Script RPC</span><span class="value wait" id="rpc">CONNECTING</span></div>
+      <div class="status"><span class="label">Original tile</span><span class="value wait" id="tileStatus">WAITING</span></div>
+      <div class="status"><span class="label">Geometry renderer</span><span class="value wait" id="drawStatus">WAITING</span></div>
+      <div class="status"><span class="label">Tile file</span><span class="value" id="fileSize">—</span></div>
+      <div class="stats">
+        <div class="stat"><strong id="buildings">—</strong><span>Buildings</span></div>
+        <div class="stat"><strong id="landcover">—</strong><span>Land cover</span></div>
+        <div class="stat"><strong id="sidewalks">—</strong><span>Sidewalks</span></div>
+        <div class="stat"><strong id="footways">—</strong><span>Footways</span></div>
+      </div>
+      <div class="legend">
+        <span class="key"><i class="swatch" style="background:#879a94"></i>Buildings</span>
+        <span class="key"><i class="swatch" style="background:#396b54"></i>Land cover</span>
+        <span class="key"><i class="swatch" style="background:#75858a"></i>Sidewalks</span>
+        <span class="key"><i class="swatch" style="background:#d4b27d"></i>Footways</span>
+        <span class="key"><i class="swatch" style="background:#62d9c4"></i>Spawn</span>
+      </div>
+      <button id="reload">RELOAD MIAMI TILE</button>
+      <p class="note" id="detail">Requesting the original spawn-area tile from Drive…</p>
+      <p class="footer">This is a geometry-validation view, not the final 3D city renderer. Road edges and original material/texture styling are separate follow-up stages.</p>
+    </aside>
+  </div>
 </main>
 <script>
 (function(){
 "use strict";
-var canvas=document.getElementById("scene"),gl=null,drawCount=0,program=null,vertexBuffer=null,vertexCount=0,color=[0.17,0.84,0.72];
+var canvas=document.getElementById("map");
+var ctx=canvas.getContext("2d");
+var payload=null;
 var $=function(id){return document.getElementById(id)};
-function state(id,label,kind){$(id).textContent=label;$(id).className="value "+(kind||"")}
-function decodeBase64(s){var raw=atob(s),out=new Uint8Array(raw.length);for(var i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);return out}
-function readGlb(bytes){
- var v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
- if(bytes.length<20||v.getUint32(0,true)!==0x46546c67)throw new Error("GLB magic header is invalid.");
- var version=v.getUint32(4,true),total=v.getUint32(8,true),jsonLength=v.getUint32(12,true),jsonType=v.getUint32(16,true);
- if(version!==2||total!==bytes.length||jsonType!==0x4e4f534a)throw new Error("Unexpected GLB v2 container.");
- var json=JSON.parse(new TextDecoder().decode(bytes.subarray(20,20+jsonLength)).replace(/\0+$/g,"").trim());
- var binHeader=20+jsonLength,binLength=v.getUint32(binHeader,true),binType=v.getUint32(binHeader+4,true);
- if(binType!==0x004e4942)throw new Error("GLB binary chunk is missing.");
- var binStart=binHeader+8,bin=bytes.subarray(binStart,binStart+binLength);
- var prim=json.meshes[0].primitives[0],pa=json.accessors[prim.attributes.POSITION],na=json.accessors[prim.attributes.NORMAL],ia=json.accessors[prim.indices];
- function viewFor(a){var bv=json.bufferViews[a.bufferView];return{offset:bv.byteOffset||0,stride:bv.byteStride||0}}
- var pv=viewFor(pa),nv=viewFor(na),iv=viewFor(ia);
- function floatAccessor(a,p){var stride=p.stride||12,base=p.offset+(a.byteOffset||0),result=new Float32Array(a.count*3),dv=new DataView(bin.buffer,bin.byteOffset,bin.byteLength);for(var i=0;i<a.count;i++)for(var k=0;k<3;k++)result[i*3+k]=dv.getFloat32(base+i*stride+k*4,true);return result}
- var positions=floatAccessor(pa,pv),normals=floatAccessor(na,nv);
- var ibase=iv.offset+(ia.byteOffset||0),indices=new Uint32Array(ia.count),dvi=new DataView(bin.buffer,bin.byteOffset,bin.byteLength);
- for(var n=0;n<ia.count;n++){if(ia.componentType===5125)indices[n]=dvi.getUint32(ibase+n*4,true);else if(ia.componentType===5123)indices[n]=dvi.getUint16(ibase+n*2,true);else if(ia.componentType===5121)indices[n]=dvi.getUint8(ibase+n);else throw new Error("Unsupported index format.")}
- var expanded=new Float32Array(indices.length*6);
- for(var j=0;j<indices.length;j++){var ix=indices[j];for(var c=0;c<3;c++){expanded[j*6+c]=positions[ix*3+c];expanded[j*6+3+c]=normals[ix*3+c]}}
- var mat=json.materials&&json.materials[prim.material||0],factor=mat&&mat.pbrMetallicRoughness&&mat.pbrMetallicRoughness.baseColorFactor;
- if(factor)color=factor.slice(0,3);
- return{vertices:expanded,count:indices.length,points:pa.count,triangles:indices.length/3,version:version};
+function setState(id,text,kind){$(id).textContent=text;$(id).className="value "+(kind||"")}
+function getPoints(list,scale){
+  var out=[];
+  (list||[]).forEach(function(feature){
+    var p=feature&&feature.p;
+    if(!Array.isArray(p)||p.length<4)return;
+    var points=[];
+    for(var i=0;i+1<p.length;i+=2){
+      var x=Number(p[i])*scale,z=Number(p[i+1])*scale;
+      if(Number.isFinite(x)&&Number.isFinite(z))points.push([x,z]);
+    }
+    if(points.length>=2)out.push({feature:feature,points:points});
+  });
+  return out;
 }
-function compile(type,source){var sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh)||"Shader compilation failed.");return sh}
-function setupRenderer(model){
- gl=canvas.getContext("webgl2",{antialias:true,alpha:false})||canvas.getContext("webgl",{antialias:true,alpha:false});
- if(!gl)throw new Error("WebGL context could not be created.");
- var webgl2=(gl.getParameter(gl.VERSION)||"").indexOf("WebGL 2")!==-1;
- var vs=webgl2?"#version 300 es\nin vec3 aPosition;in vec3 aNormal;uniform mat4 uMvp;uniform mat4 uModel;out vec3 vNormal;void main(){vec3 p=aPosition;p.y-=0.05;gl_Position=uMvp*vec4(p,1.0);vNormal=mat3(uModel)*aNormal;}":"attribute vec3 aPosition;attribute vec3 aNormal;uniform mat4 uMvp;uniform mat4 uModel;varying vec3 vNormal;void main(){vec3 p=aPosition;p.y-=0.05;gl_Position=uMvp*vec4(p,1.0);vNormal=mat3(uModel)*aNormal;}";
- var fs=webgl2?"#version 300 es\nprecision mediump float;in vec3 vNormal;uniform vec3 uColor;out vec4 fragColor;void main(){vec3 n=normalize(vNormal);vec3 light=normalize(vec3(-0.45,0.82,0.55));float d=max(dot(n,light),0.0);float shade=0.42+0.72*d;fragColor=vec4(uColor*shade,1.0);}":"precision mediump float;varying vec3 vNormal;uniform vec3 uColor;void main(){vec3 n=normalize(vNormal);vec3 light=normalize(vec3(-0.45,0.82,0.55));float d=max(dot(n,light),0.0);float shade=0.42+0.72*d;gl_FragColor=vec4(uColor*shade,1.0);}";
- program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,vs));gl.attachShader(program,compile(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);
- if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program)||"Shader link failed.");
- gl.useProgram(program);vertexBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vertexBuffer);gl.bufferData(gl.ARRAY_BUFFER,model.vertices,gl.STATIC_DRAW);
- var stride=24,pos=gl.getAttribLocation(program,"aPosition"),norm=gl.getAttribLocation(program,"aNormal");
- gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,stride,0);
- gl.enableVertexAttribArray(norm);gl.vertexAttribPointer(norm,3,gl.FLOAT,false,stride,12);
- vertexCount=model.count;gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
- $("geometry").textContent=model.points+" verts · "+model.triangles+" tris";
+function drawPolygon(item,view,fill,stroke,lineWidth){
+  var pts=item.points;
+  if(pts.length<3)return;
+  ctx.beginPath();
+  var first=view(pts[0][0],pts[0][1]);ctx.moveTo(first.x,first.y);
+  for(var i=1;i<pts.length;i++){var q=view(pts[i][0],pts[i][1]);ctx.lineTo(q.x,q.y)}
+  ctx.closePath();
+  if(fill){ctx.fillStyle=fill;ctx.fill()}
+  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lineWidth||1;ctx.stroke()}
 }
-function identity(){var m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m}
-function multiply(a,b){var o=new Float32Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
-function perspective(fovy,aspect,near,far){var f=1/Math.tan(fovy/2),nf=1/(near-far),m=new Float32Array(16);m[0]=f/aspect;m[5]=f;m[10]=(far+near)*nf;m[11]=-1;m[14]=2*far*near*nf;return m}
-function lookAt(e,c,u){var z=[e[0]-c[0],e[1]-c[1],e[2]-c[2]],l=Math.hypot.apply(null,z);z=z.map(x=>x/l);var x=[u[1]*z[2]-u[2]*z[1],u[2]*z[0]-u[0]*z[2],u[0]*z[1]-u[1]*z[0]];l=Math.hypot.apply(null,x);x=x.map(q=>q/l);var y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];var m=identity();m[0]=x[0];m[1]=y[0];m[2]=z[0];m[4]=x[1];m[5]=y[1];m[6]=z[1];m[8]=x[2];m[9]=y[2];m[10]=z[2];m[12]=-(x[0]*e[0]+x[1]*e[1]+x[2]*e[2]);m[13]=-(y[0]*e[0]+y[1]*e[1]+y[2]*e[2]);m[14]=-(z[0]*e[0]+z[1]*e[1]+z[2]*e[2]);return m}
-function render(t){
- if(!gl||!program)return;
- var rect=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.floor(rect.width*dpr)),h=Math.max(1,Math.floor(rect.height*dpr));
- if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
- gl.viewport(0,0,w,h);gl.clearColor(.035,.065,.075,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
- var a=t*.00035,c=Math.cos(a),s=Math.sin(a),model=identity();
- model[0]=c*2.7;model[2]=-s*2.7;model[5]=2.7;model[8]=s*2.7;model[10]=c*2.7;model[13]=-.135;
- var view=lookAt([.62,.48,.84],[0,.18,0],[0,1,0]),proj=perspective(Math.PI/4,w/h,.01,30),mvp=multiply(proj,multiply(view,model));
- gl.useProgram(program);gl.uniformMatrix4fv(gl.getUniformLocation(program,"uMvp"),false,mvp);gl.uniformMatrix4fv(gl.getUniformLocation(program,"uModel"),false,model);gl.uniform3fv(gl.getUniformLocation(program,"uColor"),color);gl.drawArrays(gl.TRIANGLES,0,vertexCount);
- requestAnimationFrame(render);
+function drawLine(item,view){
+  var pts=item.points;
+  if(pts.length<2)return;
+  ctx.beginPath();
+  var first=view(pts[0][0],pts[0][1]);ctx.moveTo(first.x,first.y);
+  for(var i=1;i<pts.length;i++){var q=view(pts[i][0],pts[i][1]);ctx.lineTo(q.x,q.y)}
+  var width=Number(item.feature&&item.feature.w)||1.5;
+  ctx.strokeStyle="#d4b27d";ctx.lineWidth=Math.max(1.2,Math.min(4,width*.55));ctx.lineCap="round";ctx.lineJoin="round";ctx.stroke();
 }
-function checkDrive(){
- state("drive","CHECKING","wait");
- $("drivefile").textContent="—";
- google.script.run.withSuccessHandler(function(info){
-  if(!info||!info.ok){
-   state("drive","ACCESS FAILED","bad");
-   $("drivefile").textContent=info&&info.error?info.error:"Unknown Drive error";
-   return;
-  }
-  state("drive","ACCESSIBLE","good");
-  var mb=(info.sizeBytes/1048576).toFixed(2)+" MB";
-  $("drivefile").textContent=info.name+" · "+mb;
-  $("detail").textContent="Drive access confirmed. Package: "+info.name+" ("+mb+"). Next step is to inspect the archive and build a safe, memory-aware asset index.";
- }).withFailureHandler(function(e){
-  state("drive","ACCESS FAILED","bad");
-  $("drivefile").textContent=e&&e.message?e.message:"Could not access Drive file.";
- }).apiGetDriveAssetInfo();
+function draw(){
+  if(!payload||!ctx)return;
+  var rect=canvas.getBoundingClientRect();
+  var dpr=Math.min(window.devicePixelRatio||1,2);
+  var w=Math.max(1,Math.floor(rect.width*dpr)),h=Math.max(1,Math.floor(rect.height*dpr));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  var cw=rect.width,ch=rect.height;
+  ctx.clearRect(0,0,cw,ch);
+  ctx.fillStyle="#101d21";ctx.fillRect(0,0,cw,ch);
+  var features=payload.features||{},scale=Number(payload.tile.geometryScale)||.1;
+  var buildings=getPoints(features.buildings,scale);
+  var land=getPoints(features.land,scale);
+  var sidewalks=getPoints(features.sidewalks,scale);
+  var cover=getPoints(features.landcover,scale);
+  var footways=getPoints(features.footways,scale);
+  var all=buildings.concat(land,sidewalks,cover,footways);
+  var tx=Number(payload.tile.x0)||0,tz=Number(payload.tile.z0)||0,ts=Number(payload.tile.tileSize)||200;
+  var minX=tx,maxX=tx+ts,minZ=tz,maxZ=tz+ts;
+  all.forEach(function(item){item.points.forEach(function(p){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[1]);maxZ=Math.max(maxZ,p[1])})});
+  var spawn=payload.playerSpawn||{x:tx+ts/2,z:tz+ts/2};
+  minX=Math.min(minX,Number(spawn.x));maxX=Math.max(maxX,Number(spawn.x));
+  minZ=Math.min(minZ,Number(spawn.z));maxZ=Math.max(maxZ,Number(spawn.z));
+  var pad=34,worldPad=8;
+  minX-=worldPad;maxX+=worldPad;minZ-=worldPad;maxZ+=worldPad;
+  var rangeX=Math.max(1,maxX-minX),rangeZ=Math.max(1,maxZ-minZ);
+  var pixelsPerMeter=Math.min((cw-pad*2)/rangeX,(ch-pad*2)/rangeZ);
+  var offsetX=(cw-rangeX*pixelsPerMeter)/2,offsetY=(ch-rangeZ*pixelsPerMeter)/2;
+  function view(x,z){return{x:offsetX+(x-minX)*pixelsPerMeter,y:offsetY+(maxZ-z)*pixelsPerMeter}}
+  // Subtle 25 m coordinate grid.
+  ctx.strokeStyle="#ffffff0b";ctx.lineWidth=1;
+  var gx=Math.ceil(minX/25)*25;
+  for(;gx<=maxX;gx+=25){var ax=view(gx,minZ).x;ctx.beginPath();ctx.moveTo(ax,0);ctx.lineTo(ax,ch);ctx.stroke()}
+  var gz=Math.ceil(minZ/25)*25;
+  for(;gz<=maxZ;gz+=25){var ay=view(minX,gz).y;ctx.beginPath();ctx.moveTo(0,ay);ctx.lineTo(cw,ay);ctx.stroke()}
+  // Base land, land-cover patches, sidewalks and original footway paths.
+  land.forEach(function(item){drawPolygon(item,view,"#263f3b","#54716b",1)});
+  cover.forEach(function(item,index){drawPolygon(item,view,index%2?"#315c49":"#396b54","#527c62",.8)});
+  sidewalks.forEach(function(item){drawPolygon(item,view,"#65767a","#91a0a1",.8)});
+  footways.forEach(function(item){drawLine(item,view)});
+  // Original building footprints.
+  buildings.forEach(function(item){
+    drawPolygon(item,view,"#879a94","#d2dfd8",1);
+    var p=item.points.reduce(function(a,b){return[a[0]+b[0],a[1]+b[1]]},[0,0]);
+    var cx=p[0]/item.points.length,cz=p[1]/item.points.length,q=view(cx,cz);
+    if(pixelsPerMeter>1.1){ctx.fillStyle="#152326";ctx.font="9px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("BLDG",q.x,q.y)}
+  });
+  // Exact tile boundary.
+  var tl=view(tx,tz+ts),tr=view(tx+ts,tz+ts),br=view(tx+ts,tz),bl=view(tx,tz);
+  ctx.save();ctx.setLineDash([5,5]);ctx.strokeStyle="#b6d2ca99";ctx.lineWidth=1.2;
+  ctx.strokeRect(tl.x,tl.y,tr.x-tl.x,bl.y-tl.y);ctx.restore();
+  // Player spawn marker (location only; heading convention is not assumed).
+  var sp=view(Number(spawn.x),Number(spawn.z));
+  ctx.beginPath();ctx.arc(sp.x,sp.y,8,0,Math.PI*2);ctx.fillStyle="#62d9c4";ctx.fill();
+  ctx.lineWidth=3;ctx.strokeStyle="#e3fff7";ctx.stroke();
+  ctx.beginPath();ctx.arc(sp.x,sp.y,15,0,Math.PI*2);ctx.strokeStyle="#62d9c477";ctx.lineWidth=1.5;ctx.stroke();
+  ctx.fillStyle="#e8fff8";ctx.font="800 10px Arial";ctx.textAlign="left";ctx.textBaseline="middle";ctx.fillText("PLAYER SPAWN",sp.x+18,sp.y);
+  // 25 metre scale bar.
+  var bar=25*pixelsPerMeter,bx=cw-24-bar,by=ch-22;
+  ctx.strokeStyle="#e4efeb";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx+bar,by);ctx.stroke();
+  ctx.fillStyle="#c4d4d0";ctx.font="10px Arial";ctx.textAlign="right";ctx.fillText("25 m",cw-24,by-9);
 }
-function run(){
- $("retry").disabled=true;state("rpc","REQUESTING","wait");state("binary","WAITING","wait");state("glb","WAITING","wait");state("draw","WAITING","wait");
- $("detail").textContent="Requesting the original model from the Apps Script server…";
- google.script.run.withSuccessHandler(function(payload){
-  try{
-   state("rpc","CONNECTED","good");
-   if(!payload||!payload.ok||payload.encoding!=="base64")throw new Error("Asset endpoint returned an unexpected response.");
-   var bytes=decodeBase64(payload.data);if(bytes.length!==payload.byteLength)throw new Error("Transferred file size does not match the server manifest.");
-   state("binary","RECEIVED · "+bytes.length.toLocaleString()+" BYTES","good");$("size").textContent=bytes.length.toLocaleString()+" bytes";
-   var model=readGlb(bytes);state("glb","VALID GLB v"+model.version,"good");
-   setupRenderer(model);state("draw","RENDERING","good");$("detail").textContent=payload.name+" loaded from Apps Script. The original GLB geometry is now being drawn directly by WebGL.";
-   requestAnimationFrame(render);
-  }catch(e){state("draw","FAILED","bad");$("detail").textContent=e.message;console.error(e)}
-  $("retry").disabled=false;
- }).withFailureHandler(function(e){state("rpc","FAILED","bad");$("detail").textContent=e&&e.message?e.message:"Apps Script asset request failed.";$("retry").disabled=false}).apiGetTestAsset();
+function load(){
+  if(!ctx){setState("drawStatus","CANVAS UNAVAILABLE","bad");return}
+  $("reload").disabled=true;
+  setState("rpc","REQUESTING","wait");setState("tileStatus","LOADING","wait");setState("drawStatus","WAITING","wait");
+  $("detail").textContent="Reading tile 17_-1 from the original asset folder…";
+  google.script.run.withSuccessHandler(function(data){
+    try{
+      if(!data||!data.ok||!data.tile||!data.features)throw new Error("The tile endpoint returned an incomplete response.");
+      payload=data;
+      setState("rpc","CONNECTED","good");setState("tileStatus","LOADED","good");
+      $("tileTag").textContent="MIAMI · TILE "+data.tile.key;
+      $("fileSize").textContent=Number(data.tile.bytes||0).toLocaleString()+" bytes";
+      $("buildings").textContent=data.counts.buildings;
+      $("landcover").textContent=data.counts.landcover;
+      $("sidewalks").textContent=data.counts.sidewalks;
+      $("footways").textContent=data.counts.footways;
+      draw();
+      setState("drawStatus","DRAWING","good");
+      $("detail").textContent="Loaded "+data.tile.path+" · "+data.counts.buildings+" building footprints and "+data.counts.footways+" original footway features. Player spawn is marked in turquoise.";
+      $("reload").disabled=false;
+    }catch(error){
+      setState("drawStatus","FAILED","bad");$("detail").textContent=error.message;$("reload").disabled=false;console.error(error);
+    }
+  }).withFailureHandler(function(error){
+    setState("rpc","FAILED","bad");setState("tileStatus","FAILED","bad");
+    $("detail").textContent=error&&error.message?error.message:"Apps Script could not load the Miami tile.";
+    $("reload").disabled=false;
+  }).apiGetMiamiTilePreview("17_-1");
 }
-$("retry").addEventListener("click",run);
-run();
-checkDrive();
+$("reload").addEventListener("click",load);
+window.addEventListener("resize",draw);
+load();
 })();
 </script>
 </body>
