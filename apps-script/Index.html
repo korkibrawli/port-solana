@@ -345,7 +345,7 @@ canvas.addEventListener("pointerdown",function(e){drag={x:e.clientX,y:e.clientY}
 canvas.addEventListener("pointermove",function(e){if(!drag)return;var dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;yaw-=dx*.006;pitch=Math.max(.12,Math.min(1.35,pitch+dy*.005));});
 function stopDrag(){drag=null;canvas.classList.remove("dragging")}
 canvas.addEventListener("pointerup",stopDrag);canvas.addEventListener("pointercancel",stopDrag);
-canvas.addEventListener("wheel",function(e){e.preventDefault();distance=Math.max(95,Math.min(560,distance*Math.exp(e.deltaY*.001))},{passive:false});
+canvas.addEventListener("wheel",function(e){e.preventDefault();distance=Math.max(95,Math.min(560,distance*Math.exp(e.deltaY*.001)))},{passive:false});
 canvas.addEventListener("dblclick",resetCamera);
 $("reload").addEventListener("click",load);$("reset").addEventListener("click",resetCamera);
 window.addEventListener("resize",function(){});
