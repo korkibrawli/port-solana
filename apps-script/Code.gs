@@ -622,18 +622,18 @@ function inspectMiamiCoreAssets() {
   const byPath = {};
   manifestIndex.files.forEach(function(item) { byPath[item.path] = item; });
 
-  const expected = [
+  const requiredPaths = [
     "miami/manifest.json",
     "miami/roadgraph.json",
     "miami/peds.json",
     "miami/spots.json",
     "miami/map.json",
     "miami/names.json",
-    "miami/grid.bin",
-    "miami/tiles.bundle.json"
+    "miami/grid.bin"
   ];
+  const optionalPaths = ["miami/tiles.bundle.json"];
 
-  const coreFiles = expected.map(function(path) {
+  const coreFiles = requiredPaths.map(function(path) {
     const item = byPath[path];
     return {
       path: path,
@@ -654,6 +654,10 @@ function inspectMiamiCoreAssets() {
     coreFilesExpected: coreFiles.length,
     missingCoreFiles: coreFiles.filter(function(item) { return !item.found; }).map(function(item) { return item.path; }),
     coreFiles: coreFiles,
+    optionalFiles: optionalPaths.map(function(path) {
+      const item = byPath[path];
+      return { path: path, found: !!item, bytes: item ? item.bytes : null, fileId: item ? item.id : null };
+    }),
     map: {
       source: mapManifest.source,
       attribution: mapManifest.attribution,
