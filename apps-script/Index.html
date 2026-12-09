@@ -93,9 +93,12 @@ button:disabled{opacity:.55;cursor:wait}
 <script>
 (function(){
 "use strict";
-var canvas=document.getElementById("world"),gl=null,program=null,buffer=null,playerBuffer=null,vertexCount=0,payload=null,buildingPolys=[];
+var canvas=document.getElementById("world"),gl=null,program=null,buffer=null,playerBuffer=null,vehicleBuffer=null,markerBuffer=null,vertexCount=0,payload=null,buildingPolys=[];
+var miniCanvas=document.getElementById("minimap"),miniCtx=miniCanvas.getContext("2d");
 var player={x:0,z:0,heading:0,phase:0,moving:false};
-var keys=Object.create(null),worldSize=200,lastFrame=0,lastHudUpdate=0;
+var vehicle={x:0,z:0,heading:0,speed:0,active:false,exists:false};
+var keys=Object.create(null),worldSize=200,lastFrame=0,lastHudUpdate=0,lastMiniUpdate=0;
+var cash=500,missionTargets=[],missionIndex=0,missionState="available",collectibles=[],paused=false;
 var $=function(id){return document.getElementById(id)};
 var yaw=.72,pitch=.48,distance=22,target=[100,0,100],drag=null,loopStarted=false;
 var fogColor=[.075,.13,.15];
@@ -402,8 +405,8 @@ function makePlayerVertices(){
   return{vertices:packed,count:P.length/3};
 }
 function updatePlayer(dt){
-  var forward=(keys.w||keys.z||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
-  var side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.q||keys.arrowleft?1:0);
+  var forward=(keys.z||keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
+  var side=(keys.d||keys.arrowright?1:0)-(keys.q||keys.a||keys.arrowleft?1:0);
   var moving=forward!==0||side!==0;
   player.moving=moving;
   if(!moving){
@@ -432,6 +435,281 @@ function updatePlayer(dt){
     lastHudUpdate=performance.now();
   }
 }
+
+function distance2D(ax,az,bx,bz){return Math.hypot(ax-bx,az-bz)}
+function safeWorldPoint(x,z){
+  return x>4&&z>4&&x<worldSize-4&&z<worldSize-4&&!isBlocked(x,z);
+}
+function findRoadsideCar(data,scene){
+  var best=null,bestDistance=1e9,roads=data.features.roads||[],spawn=scene.spawn;
+  roads.forEach(function(road){
+    var points=road.points||[];
+    for(var i=0;i<points.length-1;i++){
+      var a=points[i],b=points[i+1];
+      var ax=a[0]-data.tile.x0,az=a[1]-data.tile.z0,bx=b[0]-data.tile.x0,bz=b[1]-data.tile.z0;
+      var dx=bx-ax,dz=bz-az,len2=dx*dx+dz*dz;if(len2<.01)continue;
+      var t=Math.max(0,Math.min(1,((spawn[0]-ax)*dx+(spawn[2]-az)*dz)/len2));
+      var px=ax+dx*t,pz=az+dz*t,dist=distance2D(px,pz,spawn[0],spawn[2]);
+      if(dist<bestDistance&&dist<85){
+        var len=Math.sqrt(len2),nx=-dz/len,nz=dx/len;
+        var offset=Math.max(road.width*.5+1.5,4);
+        var options=[[px,pz],[px+nx*offset,pz+nz*offset],[px-nx*offset,pz-nz*offset]];
+        for(var k=0;k<options.length;k++){
+          var ox=options[k][0],oz=options[k][1];
+          if(safeWorldPoint(ox,oz)&&!isBlockedVehicle(ox,oz,Math.atan2(-dx,-dz))){
+            best={x:ox,z:oz,heading:Math.atan2(-dx,-dz),distance:dist};
+            bestDistance=dist;break;
+          }
+        }
+      }
+    }
+  });
+  if(best)return best;
+  var fallbacks=[[spawn[0]+6,spawn[2]+5],[spawn[0]-6,spawn[2]+5],[spawn[0]+7,spawn[2]-4],[spawn[0]-7,spawn[2]-4]];
+  for(var f=0;f<fallbacks.length;f++){
+    if(safeWorldPoint(fallbacks[f][0],fallbacks[f][1]))return{x:fallbacks[f][0],z:fallbacks[f][1],heading:0};
+  }
+  return{x:Math.min(worldSize-8,Math.max(8,spawn[0]+8)),z:Math.min(worldSize-8,Math.max(8,spawn[2]+8)),heading:0};
+}
+function isBlockedVehicle(x,z,heading){
+  var c=Math.cos(heading),s=Math.sin(heading),samples=[[0,0],[-.78,-1.65],[.78,-1.65],[-.78,1.65],[.78,1.65],[0,-1.65],[0,1.65]];
+  for(var i=0;i<samples.length;i++){
+    var lx=samples[i][0],lz=samples[i][1];
+    var wx=x+lx*c+lz*s,wz=z-lx*s+lz*c;
+    if(isBlocked(wx,wz))return true;
+  }
+  return false;
+}
+function setupVehicle(data,scene){
+  var p=findRoadsideCar(data,scene);
+  vehicle.x=p.x;vehicle.z=p.z;vehicle.heading=p.heading;vehicle.speed=0;vehicle.active=false;vehicle.exists=true;
+  $("vehicleState").textContent="PARKED";
+}
+function createActivityPoints(data,scene){
+  var spawn=scene.spawn,candidates=[];
+  (data.features.roads||[]).forEach(function(road){
+    var points=road.points||[];
+    for(var i=0;i<points.length-1;i++){
+      var a=points[i],b=points[i+1];
+      var ax=a[0]-data.tile.x0,az=a[1]-data.tile.z0,bx=b[0]-data.tile.x0,bz=b[1]-data.tile.z0;
+      for(var t of [.25,.5,.75]){
+        var x=ax+(bx-ax)*t,z=az+(bz-az)*t,d=distance2D(x,z,spawn[0],spawn[2]);
+        if(d<18||d>135||!safeWorldPoint(x,z))continue;
+        candidates.push({x:x,z:z,d:d});
+      }
+    }
+  });
+  candidates.sort(function(a,b){return a.d-b.d});
+  var selected=[];
+  candidates.forEach(function(c){
+    if(selected.length>=12)return;
+    if(selected.every(function(p){return distance2D(p.x,p.z,c.x,c.z)>16}))selected.push(c);
+  });
+  if(selected.length<5){
+    for(var ring=1;ring<=4;ring++)for(var side=0;side<8;side++){
+      var a=side*Math.PI/4,x=spawn[0]+Math.cos(a)*ring*15,z=spawn[2]+Math.sin(a)*ring*15;
+      if(safeWorldPoint(x,z)&&selected.every(function(p){return distance2D(p.x,p.z,x,z)>13}))selected.push({x:x,z:z,d:distance2D(x,z,spawn[0],spawn[2])});
+    }
+  }
+  selected.sort(function(a,b){return a.d-b.d});
+  missionTargets=selected.slice(0,3).map(function(p){return{x:p.x,z:p.z}});
+  collectibles=selected.slice(3,7).map(function(p){return{x:p.x,z:p.z,found:false}});
+  missionIndex=0;missionState="available";
+  updateGameplayHud();
+}
+function addMarker(P,N,C,x,z,col,scale){
+  scale=scale||1;
+  var r=1.05*scale,h=2.6*scale,steps=16;
+  for(var i=0;i<steps;i++){
+    var a=i/steps*Math.PI*2,b=(i+1)/steps*Math.PI*2;
+    var p0=[x+Math.cos(a)*r,.12,z+Math.sin(a)*r],p1=[x+Math.cos(b)*r,.12,z+Math.sin(b)*r];
+    var q0=[x+Math.cos(a)*.18,.12+h,z+Math.sin(a)*.18],q1=[x+Math.cos(b)*.18,.12+h,z+Math.sin(b)*.18];
+    pushQuad(P,N,C,p0,p1,q1,q0,col);
+    pushTri(P,N,C,[x,.13,z],p0,p1,shade(col,.48));
+    var top=[x+Math.cos(a)*.36,.18+h,z+Math.sin(a)*.36],top2=[x+Math.cos(b)*.36,.18+h,z+Math.sin(b)*.36];
+    pushQuad(P,N,C,q0,q1,top2,top,shade(col,1.2));
+  }
+}
+function makeActivityVertices(){
+  var P=[],N=[],C=[];
+  if(missionState==="active"&&missionTargets[missionIndex]){
+    var t=missionTargets[missionIndex];addMarker(P,N,C,t.x,t.z,[.18,.88,.72],1.25);
+  }
+  collectibles.forEach(function(t){
+    if(t.found)return;
+    addMarker(P,N,C,t.x,t.z,[.95,.69,.18],.46);
+  });
+  var packed=new Float32Array(P.length/3*9);
+  for(var i=0,v=0;i<P.length;i+=3,v+=9){
+    packed[v]=P[i];packed[v+1]=P[i+1];packed[v+2]=P[i+2];
+    packed[v+3]=N[i];packed[v+4]=N[i+1];packed[v+5]=N[i+2];
+    packed[v+6]=C[i];packed[v+7]=C[i+1];packed[v+8]=C[i+2];
+  }
+  return{vertices:packed,count:P.length/3};
+}
+function addCarWheel(P,N,C,cx,cy,cz,radius,width){
+  var x0=cx-width/2,x1=cx+width/2,steps=14;
+  for(var i=0;i<steps;i++){
+    var a=i/steps*Math.PI*2,b=(i+1)/steps*Math.PI*2;
+    var p0=[x0,cy+Math.cos(a)*radius,cz+Math.sin(a)*radius];
+    var p1=[x0,cy+Math.cos(b)*radius,cz+Math.sin(b)*radius];
+    var q0=[x1,cy+Math.cos(a)*radius,cz+Math.sin(a)*radius];
+    var q1=[x1,cy+Math.cos(b)*radius,cz+Math.sin(b)*radius];
+    pushQuad(P,N,C,p0,p1,q1,q0,[.045,.055,.06]);
+    pushTri(P,N,C,[x0,cy,cz],p1,p0,[.34,.38,.38]);
+    pushTri(P,N,C,[x1,cy,cz],q0,q1,[.34,.38,.38]);
+  }
+}
+function makeVehicleVertices(){
+  var P=[],N=[],C=[];
+  // A compact teal city sedan, assembled as a lightweight local mesh.
+  addPlayerBox(P,N,C,0,.62,0,1.92,.62,4.25,[.035,.38,.36]);
+  addPlayerBox(P,N,C,0,.96,-.22,1.72,.18,2.7,[.055,.46,.43]);
+  addPlayerBox(P,N,C,0,1.24,.12,1.54,.72,2.0,[.075,.30,.31]);
+  // Roof.
+  addPlayerBox(P,N,C,0,1.63,.12,1.48,.10,1.78,[.12,.51,.48]);
+  // Side windows.
+  [-1,1].forEach(function(side){
+    var x=side*.78;
+    pushQuad(P,N,C,[x,1.35,-.76],[x,1.35,.02],[x,1.86,.02],[x,1.86,-.76],[.12,.25,.28]);
+    pushQuad(P,N,C,[x,1.35,.16],[x,1.35,.83],[x,1.86,.83],[x,1.86,.16],[.12,.25,.28]);
+    pushQuad(P,N,C,[x,.98,-1.52],[x,.98,1.52],[x,1.04,1.52],[x,1.04,-1.52],[.8,.83,.72]);
+  });
+  // Front windscreen and rear glass.
+  pushQuad(P,N,C,[-.66,1.36,-.91],[.66,1.36,-.91],[.62,1.82,-.72],[-.62,1.82,-.72],[.15,.29,.32]);
+  pushQuad(P,N,C,[.66,1.36,1.02],[-.66,1.36,1.02],[-.62,1.82,.84],[.62,1.82,.84],[.12,.25,.28]);
+  // Headlamps, rear lamps, bumpers and four tyres.
+  addPlayerBox(P,N,C,-.56,.75,-2.13,.36,.16,.08,[.94,.83,.54]);
+  addPlayerBox(P,N,C,.56,.75,-2.13,.36,.16,.08,[.94,.83,.54]);
+  addPlayerBox(P,N,C,-.56,.69,2.13,.34,.18,.08,[.72,.12,.09]);
+  addPlayerBox(P,N,C,.56,.69,2.13,.34,.18,.08,[.72,.12,.09]);
+  addPlayerBox(P,N,C,0,.37,-2.14,1.9,.12,.18,[.19,.23,.23]);
+  addPlayerBox(P,N,C,0,.37,2.14,1.9,.12,.18,[.19,.23,.23]);
+  [-1,1].forEach(function(side){[-1,1].forEach(function(front){
+    addCarWheel(P,N,C,side*.91,.46,front*1.34,.42,.23);
+    addPlayerBox(P,N,C,side*.91,.46,front*1.34,.08,.16,.16,[.52,.57,.55]);
+  })});
+  // World transform: local -Z points toward the front of the car.
+  var c=Math.cos(vehicle.heading),s=Math.sin(vehicle.heading),packed=new Float32Array(P.length/3*9);
+  for(var i=0,v=0;i<P.length;i+=3,v+=9){
+    var lx=P[i],ly=P[i+1],lz=P[i+2];
+    packed[v]=vehicle.x+lx*c+lz*s;packed[v+1]=ly;packed[v+2]=vehicle.z-lx*s+lz*c;
+    var nx=N[i],ny=N[i+1],nz=N[i+2];
+    packed[v+3]=nx*c+nz*s;packed[v+4]=ny;packed[v+5]=-nx*s+nz*c;
+    packed[v+6]=C[i];packed[v+7]=C[i+1];packed[v+8]=C[i+2];
+  }
+  return{vertices:packed,count:P.length/3};
+}
+function updateGameplayHud(){
+  $("cashValue").textContent="$"+cash.toLocaleString();
+  if(missionState==="available")$("missionValue").textContent="Courier job · press E";
+  else if(missionState==="active")$("missionValue").textContent="Delivery "+(missionIndex+1)+"/"+missionTargets.length;
+  else $("missionValue").textContent="Job complete · press E";
+}
+function startCourierJob(){
+  if(!missionTargets.length){$("detail").textContent="No delivery stops were found in this tile. Explore the nearby roads.";return}
+  missionState="active";missionIndex=0;updateGameplayHud();
+  $("detail").textContent="Courier contract accepted. Follow the turquoise beacon and reach the delivery point.";
+}
+function finishDelivery(){
+  if(missionState!=="active")return;
+  cash+=150;missionIndex++;
+  if(missionIndex>=missionTargets.length){
+    missionState="complete";cash+=250;
+    $("detail").textContent="Courier route complete. $"+(150*missionTargets.length+250)+" paid into your wallet. Press E to accept another route.";
+  }else{
+    $("detail").textContent="Delivery complete. $150 earned. Follow the next turquoise beacon.";
+  }
+  updateGameplayHud();
+}
+function updateActivities(){
+  if(missionState==="active"&&missionTargets[missionIndex]){
+    var t=missionTargets[missionIndex],x=vehicle.active?vehicle.x:player.x,z=vehicle.active?vehicle.z:player.z;
+    if(distance2D(x,z,t.x,t.z)<4.3)finishDelivery();
+  }
+  var px=vehicle.active?vehicle.x:player.x,pz=vehicle.active?vehicle.z:player.z;
+  collectibles.forEach(function(t){
+    if(!t.found&&distance2D(px,pz,t.x,t.z)<2.1){t.found=true;cash+=35;updateGameplayHud();$("detail").textContent="City token collected. +$35.";}
+  });
+}
+function interact(){
+  if(vehicle.active){
+    var sides=[-1,1],exited=false;
+    for(var i=0;i<sides.length;i++){
+      var side=sides[i],c=Math.cos(vehicle.heading),s=Math.sin(vehicle.heading);
+      var x=vehicle.x+side*1.7*c,z=vehicle.z-side*1.7*s;
+      if(!isBlocked(x,z)){player.x=x;player.z=z;player.heading=vehicle.heading;vehicle.active=false;vehicle.speed=0;exited=true;break}
+    }
+    if(!exited){$("detail").textContent="There is not enough room beside the car to get out.";return}
+    $("vehicleState").textContent="PARKED";$("playerState").textContent="ON FOOT";distance=12;pitch=.42;
+    $("detail").textContent="You stepped out of the car. Walk up and press E to drive again.";
+    return;
+  }
+  if(vehicle.exists&&distance2D(player.x,player.z,vehicle.x,vehicle.z)<5.4){
+    vehicle.active=true;vehicle.speed=0;player.moving=false;
+    $("vehicleState").textContent="DRIVING";$("playerState").textContent="IN VEHICLE";
+    distance=17;pitch=.31;yaw=0;
+    $("detail").textContent="Vehicle ready. Z accelerates, S reverses/brakes, Q and D steer, Space handbrake. Press E to exit.";
+    return;
+  }
+  if(missionState==="available"||missionState==="complete"){startCourierJob();return}
+  if(missionState==="active"&&missionTargets[missionIndex]&&distance2D(player.x,player.z,missionTargets[missionIndex].x,missionTargets[missionIndex].z)<7){
+    finishDelivery();return;
+  }
+  $("detail").textContent="Walk to the parked car and press E, or press E to accept a courier job.";
+}
+function updateVehicle(dt){
+  var throttle=(keys.z||keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
+  var steering=(keys.q||keys.a||keys.arrowleft?1:0)-(keys.d||keys.arrowright?1:0);
+  if(keys.space){vehicle.speed*=Math.exp(-9*dt)}
+  else if(throttle){vehicle.speed+=throttle*(throttle*Math.sign(vehicle.speed||throttle)<0?15:9)*dt}
+  else vehicle.speed*=Math.exp(-.85*dt);
+  vehicle.speed=Math.max(-8,Math.min(24,vehicle.speed));
+  if(Math.abs(vehicle.speed)<.045)vehicle.speed=0;
+  var turnRate=(.35+Math.min(Math.abs(vehicle.speed)/9,1)*1.45);
+  if(Math.abs(vehicle.speed)>.15)vehicle.heading+=steering*turnRate*dt*(vehicle.speed>=0?1:-1);
+  var dx=-Math.sin(vehicle.heading)*vehicle.speed*dt,dz=-Math.cos(vehicle.heading)*vehicle.speed*dt;
+  var nx=vehicle.x+dx,nz=vehicle.z+dz;
+  if(!isBlockedVehicle(nx,nz,vehicle.heading)){vehicle.x=nx;vehicle.z=nz}
+  else vehicle.speed=0;
+  $("speedValue").textContent=Math.round(Math.abs(vehicle.speed)*3.6)+" km/h";
+  $("vehicleState").textContent=vehicle.speed===0?"DRIVING · IDLE":(vehicle.speed<0?"REVERSING":"DRIVING");
+}
+function drawMinimap(){
+  if(!miniCtx||!payload)return;
+  var w=miniCanvas.width,h=miniCanvas.height,pad=9,scale=(w-pad*2)/worldSize;
+  miniCtx.clearRect(0,0,w,h);miniCtx.fillStyle="#0d191b";miniCtx.fillRect(0,0,w,h);
+  function mapPoint(x,z){return[pad+x*scale,h-pad-z*scale]}
+  miniCtx.strokeStyle="#ffffff12";miniCtx.lineWidth=1;
+  for(var g=0;g<=worldSize;g+=25){
+    var a=mapPoint(g,0),b=mapPoint(g,worldSize);miniCtx.beginPath();miniCtx.moveTo(a[0],a[1]);miniCtx.lineTo(b[0],b[1]);miniCtx.stroke();
+    a=mapPoint(0,g);b=mapPoint(worldSize,g);miniCtx.beginPath();miniCtx.moveTo(a[0],a[1]);miniCtx.lineTo(b[0],b[1]);miniCtx.stroke();
+  }
+  buildingPolys.forEach(function(poly){
+    if(!poly.length)return;miniCtx.beginPath();
+    poly.forEach(function(p,i){var v=mapPoint(p[0],p[1]);if(i===0)miniCtx.moveTo(v[0],v[1]);else miniCtx.lineTo(v[0],v[1])});
+    miniCtx.closePath();miniCtx.fillStyle="#91a59a";miniCtx.fill();
+  });
+  (payload.features.roads||[]).forEach(function(road){
+    var points=road.points||[];if(points.length<2)return;
+    miniCtx.beginPath();points.forEach(function(p,i){var v=mapPoint(p[0]-payload.tile.x0,p[1]-payload.tile.z0);if(i===0)miniCtx.moveTo(v[0],v[1]);else miniCtx.lineTo(v[0],v[1])});
+    miniCtx.strokeStyle="#d0b47c";miniCtx.lineWidth=Math.max(1,Number(road.width||3)*scale);miniCtx.stroke();
+  });
+  if(missionState==="active"&&missionTargets[missionIndex]){
+    var t=mapPoint(missionTargets[missionIndex].x,missionTargets[missionIndex].z);
+    miniCtx.beginPath();miniCtx.arc(t[0],t[1],4,0,Math.PI*2);miniCtx.fillStyle="#5ce3c0";miniCtx.fill();
+  }
+  collectibles.forEach(function(t){if(t.found)return;var p=mapPoint(t.x,t.z);miniCtx.beginPath();miniCtx.arc(p[0],p[1],2.8,0,Math.PI*2);miniCtx.fillStyle="#edbd4e";miniCtx.fill()});
+  var px=vehicle.active?vehicle.x:player.x,pz=vehicle.active?vehicle.z:player.z,p=mapPoint(px,pz);
+  miniCtx.beginPath();miniCtx.arc(p[0],p[1],4.6,0,Math.PI*2);miniCtx.fillStyle=vehicle.active?"#ffca70":"#62e2cb";miniCtx.fill();
+  miniCtx.strokeStyle="#f2fff9";miniCtx.lineWidth=1.5;miniCtx.stroke();
+}
+function updateDayNight(now){
+  var phase=(now%150000)/150000*Math.PI*2;
+  var day=.5+.5*Math.sin(phase-Math.PI/2);
+  fogColor[0]=.045+.035*day;fogColor[1]=.075+.075*day;fogColor[2]=.09+.09*day;
+}
+
 function bindGeometryAttributes(targetBuffer){
   gl.bindBuffer(gl.ARRAY_BUFFER,targetBuffer);
   var stride=36,pa=gl.getAttribLocation(program,"aPosition"),na=gl.getAttribLocation(program,"aNormal"),ca=gl.getAttribLocation(program,"aColor");
@@ -448,7 +726,7 @@ function initGL(){
   var fs="precision mediump float;uniform vec3 uFogColor;varying vec3 vNormal;varying vec3 vColor;varying float vDistance;void main(){vec3 n=normalize(vNormal);vec3 sun=normalize(vec3(-0.42,0.86,0.30));float diffuse=max(dot(n,sun),0.0);float hemi=0.38+0.22*max(n.y,0.0);float light=hemi+diffuse*0.72;vec3 lit=vColor*light;float fog=smoothstep(85.0,230.0,vDistance);gl_FragColor=vec4(mix(lit,uFogColor,fog),1.0);}";
   program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,vs));gl.attachShader(program,compile(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program)||"Shader link failed.");
-  gl.useProgram(program);buffer=gl.createBuffer();playerBuffer=gl.createBuffer();
+  gl.useProgram(program);buffer=gl.createBuffer();playerBuffer=gl.createBuffer();vehicleBuffer=gl.createBuffer();markerBuffer=gl.createBuffer();
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);
 }
 function upload(scene){
@@ -456,6 +734,8 @@ function upload(scene){
   bindGeometryAttributes(buffer);
   vertexCount=scene.count;
   setupPlayer(payload,scene);
+  setupVehicle(payload,scene);
+  createActivityPoints(payload,scene);
 }
 function identity(){var m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m}
 function multiply(a,b){var o=new Float32Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
@@ -464,24 +744,42 @@ function lookAt(e,c,u){var z=[e[0]-c[0],e[1]-c[1],e[2]-c[2]],l=Math.hypot.apply(
 function frame(now){
   if(!gl||!program||!vertexCount)return;
   now=now||performance.now();
-  var dt=lastFrame?Math.min(.05,(now-lastFrame)/1000):0;
+  var dt=paused?0:(lastFrame?Math.min(.05,(now-lastFrame)/1000):0);
   lastFrame=now;
-  updatePlayer(dt);
-  target=[player.x,1.12,player.z];
-
+  if(!paused){
+    if(vehicle.active)updateVehicle(dt);else updatePlayer(dt);
+    updateActivities();
+  }
+  updateDayNight(now);
+  var activeX=vehicle.active?vehicle.x:player.x,activeZ=vehicle.active?vehicle.z:player.z;
+  target=[activeX,vehicle.active?1.35:1.12,activeZ];
   var rect=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,1.5),w=Math.max(1,Math.floor(rect.width*dpr)),h=Math.max(1,Math.floor(rect.height*dpr));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
   gl.viewport(0,0,w,h);gl.clearColor(fogColor[0],fogColor[1],fogColor[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  var cp=Math.cos(pitch),eye=[target[0]+Math.sin(yaw)*distance*cp,target[1]+Math.sin(pitch)*distance,target[2]+Math.cos(yaw)*distance*cp];
+  var viewYaw=vehicle.active?vehicle.heading+yaw:yaw;
+  var cp=Math.cos(pitch),eye=[target[0]+Math.sin(viewYaw)*distance*cp,target[1]+Math.sin(pitch)*distance,target[2]+Math.cos(viewYaw)*distance*cp];
   var view=lookAt(eye,target,[0,1,0]),proj=perspective(Math.PI/3,w/h,.35,500),mvp=multiply(proj,view);
   gl.useProgram(program);gl.uniformMatrix4fv(gl.getUniformLocation(program,"uMvp"),false,mvp);gl.uniform3fv(gl.getUniformLocation(program,"uCamera"),eye);gl.uniform3fv(gl.getUniformLocation(program,"uFogColor"),fogColor);
   bindGeometryAttributes(buffer);gl.drawArrays(gl.TRIANGLES,0,vertexCount);
-  var avatar=makePlayerVertices();
-  gl.bindBuffer(gl.ARRAY_BUFFER,playerBuffer);gl.bufferData(gl.ARRAY_BUFFER,avatar.vertices,gl.DYNAMIC_DRAW);
-  bindGeometryAttributes(playerBuffer);gl.drawArrays(gl.TRIANGLES,0,avatar.count);
+  if(!vehicle.active){
+    var avatar=makePlayerVertices();
+    gl.bindBuffer(gl.ARRAY_BUFFER,playerBuffer);gl.bufferData(gl.ARRAY_BUFFER,avatar.vertices,gl.DYNAMIC_DRAW);
+    bindGeometryAttributes(playerBuffer);gl.drawArrays(gl.TRIANGLES,0,avatar.count);
+  }
+  if(vehicle.exists){
+    var car=makeVehicleVertices();
+    gl.bindBuffer(gl.ARRAY_BUFFER,vehicleBuffer);gl.bufferData(gl.ARRAY_BUFFER,car.vertices,gl.DYNAMIC_DRAW);
+    bindGeometryAttributes(vehicleBuffer);gl.drawArrays(gl.TRIANGLES,0,car.count);
+  }
+  var markers=makeActivityVertices();
+  if(markers.count){
+    gl.bindBuffer(gl.ARRAY_BUFFER,markerBuffer);gl.bufferData(gl.ARRAY_BUFFER,markers.vertices,gl.DYNAMIC_DRAW);
+    bindGeometryAttributes(markerBuffer);gl.drawArrays(gl.TRIANGLES,0,markers.count);
+  }
+  if(now-lastMiniUpdate>180){drawMinimap();lastMiniUpdate=now}
   requestAnimationFrame(frame);
 }
-function resetCamera(){yaw=.72;pitch=.48;distance=22;if(payload){target=[player.x,1.12,player.z]}}
+function resetCamera(){yaw=vehicle.active?0:.72;pitch=vehicle.active?.31:.48;distance=vehicle.active?17:22;if(payload){target=[vehicle.active?vehicle.x:player.x,vehicle.active?1.35:1.12,vehicle.active?vehicle.z:player.z]}}
 function load(){
   $("reload").disabled=true;status("rpc","REQUESTING","wait");status("tileStatus","LOADING","wait");status("renderStatus","WAITING","wait");
   $("detail").textContent="Resolving original road references and geometry from Drive…";
@@ -496,8 +794,8 @@ function load(){
       $("fileSize").textContent=(JSON.stringify(data).length).toLocaleString()+" chars";
       $("buildings").textContent=data.counts.buildings;$("roads").textContent=data.counts.roads;
       $("landcover").textContent=data.counts.landcover;$("props").textContent=data.counts.props;
-      $("detail").textContent="Loaded "+data.tile.path+" with real road-graph segments, original building footprints, land cover and "+data.counts.props+" mapped prop locations.";
-      $("credit").textContent=data.attribution||"Original Miami map data.";
+      $("detail").textContent="Walk around, find the parked sedan, press E to drive, or accept a courier job with E. Collect gold city tokens for bonus cash.";
+      $("credit").textContent=(data.attribution||"Original Miami map data.")+" · One-tile beta: features and jobs reset on reload.";
       $("reload").disabled=false;resetCamera();if(!loopStarted){loopStarted=true;frame();}
     }catch(error){
       status("renderStatus","FAILED","bad");$("detail").textContent=error&&error.message?error.message:String(error);
@@ -510,16 +808,18 @@ function load(){
   }).apiGetMiamiWorldTile("17_-1");
 }
 canvas.addEventListener("pointerdown",function(e){drag={x:e.clientX,y:e.clientY};canvas.classList.add("dragging");canvas.setPointerCapture(e.pointerId)});
-canvas.addEventListener("pointermove",function(e){if(!drag)return;var dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;yaw-=dx*.006;pitch=Math.max(.12,Math.min(1.35,pitch+dy*.005));});
+canvas.addEventListener("pointermove",function(e){if(!drag)return;var dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;yaw-=dx*.006;pitch=Math.max(.12,Math.min(1.15,pitch+dy*.005));});
 function stopDrag(){drag=null;canvas.classList.remove("dragging")}
 canvas.addEventListener("pointerup",stopDrag);canvas.addEventListener("pointercancel",stopDrag);
 canvas.addEventListener("wheel",function(e){e.preventDefault();distance=Math.max(9,Math.min(70,distance*Math.exp(e.deltaY*.001)))},{passive:false});
 canvas.addEventListener("dblclick",resetCamera);
 $("reload").addEventListener("click",load);$("reset").addEventListener("click",resetCamera);
-var movementKeys=["w","a","s","d","z","q","arrowup","arrowdown","arrowleft","arrowright","shift"];
+var movementKeys=["z","q","s","d","w","a","arrowup","arrowdown","arrowleft","arrowright","shift","space"];
 window.addEventListener("keydown",function(e){
   var k=String(e.key||"").toLowerCase();
   if(movementKeys.indexOf(k)>=0){keys[k]=true;e.preventDefault()}
+  if(k==="e"&&!keys.e){keys.e=true;if(!paused)interact();e.preventDefault()}
+  if((k==="p"||k==="escape")&&!e.repeat){paused=!paused;$("pauseOverlay").classList.toggle("show",paused);$("playerState").textContent=paused?"PAUSED":(vehicle.active?"IN VEHICLE":"ON FOOT");e.preventDefault()}
 });
 window.addEventListener("keyup",function(e){var k=String(e.key||"").toLowerCase();keys[k]=false});
 window.addEventListener("blur",function(){keys=Object.create(null);player.moving=false});
