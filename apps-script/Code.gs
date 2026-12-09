@@ -973,7 +973,7 @@ function apiGetMiamiWorldTile(tileKey) {
     playerSpawnHeading: manifest.playerSpawnHeading,
     attribution: manifest.attribution || "© OpenStreetMap contributors (ODbL)",
     features: {
-      buildings: selectPolygons(tile.b, ["p", "id", "h", "mH", "t", "st", "zn", "col", "rcol", "rs"]),
+      buildings: selectPolygons(tile.b, ["p", "id", "h", "mh", "t", "st", "zn", "col", "rcol", "rs"]),
       land: selectPolygons(tile.ld, ["p", "ho"]),
       sidewalks: selectPolygons(tile.sw, ["p", "ho"]),
       landcover: selectPolygons(tile.lu, ["p", "ho", "c", "s"]),
