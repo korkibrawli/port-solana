@@ -45,7 +45,7 @@ button:disabled{opacity:.55;cursor:wait}
 <div class="status"><span class="label">GLB structure</span><span class="value wait" id="glb">WAITING</span></div>
 <div class="status"><span class="label">WebGL draw</span><span class="value wait" id="draw">WAITING</span></div>
 <div class="status"><span class="label">File size</span><span class="value" id="size">—</span></div>
-<div class="status"><span class="label">Model geometry</span><span class="value" id="geometry">—</span></div>
+<div class="status"><span class="label">Model geometry</span><span class="value" id="geometry">—</span></div>\n<div class="status"><span class="label">Google Drive package</span><span class="value wait" id="drive">CHECKING</span></div>\n<div class="status"><span class="label">Drive file</span><span class="value" id="drivefile">—</span></div>
 <button id="retry">RETRY ASSET TEST</button>
 <p class="note" id="detail">The test uses a small self-contained model from the original asset archive. It is a transport and rendering proof, not the full city yet.</p>
 </section>
@@ -111,7 +111,7 @@ function render(t){
  gl.useProgram(program);gl.uniformMatrix4fv(gl.getUniformLocation(program,"uMvp"),false,mvp);gl.uniformMatrix4fv(gl.getUniformLocation(program,"uModel"),false,model);gl.uniform3fv(gl.getUniformLocation(program,"uColor"),color);gl.drawArrays(gl.TRIANGLES,0,vertexCount);
  requestAnimationFrame(render);
 }
-function run(){
+function checkDrive(){\n state("drive","CHECKING","wait");$("drivefile").textContent="—";\n google.script.run.withSuccessHandler(function(info){\n  if(!info||!info.ok){state("drive","ACCESS FAILED","bad");$("drivefile").textContent=info&&info.error?info.error:"Unknown Drive error";return;}\n  state("drive","ACCESSIBLE","good");\n  var mb=(info.sizeBytes/1048576).toFixed(2)+" MB";\n  $("drivefile").textContent=info.name+" · "+mb;\n  $("detail").textContent="Drive access confirmed. Package: "+info.name+" ("+mb+"). Next step is to inspect the archive and build a safe, memory-aware asset index.";\n }).withFailureHandler(function(e){state("drive","ACCESS FAILED","bad");$("drivefile").textContent=e&&e.message?e.message:"Could not access Drive file.";}).apiGetDriveAssetInfo();\n}\nfunction run(){
  $("retry").disabled=true;state("rpc","REQUESTING","wait");state("binary","WAITING","wait");state("glb","WAITING","wait");state("draw","WAITING","wait");
  $("detail").textContent="Requesting the original model from the Apps Script server…";
  google.script.run.withSuccessHandler(function(payload){
