@@ -111,7 +111,25 @@ function render(t){
  gl.useProgram(program);gl.uniformMatrix4fv(gl.getUniformLocation(program,"uMvp"),false,mvp);gl.uniformMatrix4fv(gl.getUniformLocation(program,"uModel"),false,model);gl.uniform3fv(gl.getUniformLocation(program,"uColor"),color);gl.drawArrays(gl.TRIANGLES,0,vertexCount);
  requestAnimationFrame(render);
 }
-function checkDrive(){\n state("drive","CHECKING","wait");$("drivefile").textContent="—";\n google.script.run.withSuccessHandler(function(info){\n  if(!info||!info.ok){state("drive","ACCESS FAILED","bad");$("drivefile").textContent=info&&info.error?info.error:"Unknown Drive error";return;}\n  state("drive","ACCESSIBLE","good");\n  var mb=(info.sizeBytes/1048576).toFixed(2)+" MB";\n  $("drivefile").textContent=info.name+" · "+mb;\n  $("detail").textContent="Drive access confirmed. Package: "+info.name+" ("+mb+"). Next step is to inspect the archive and build a safe, memory-aware asset index.";\n }).withFailureHandler(function(e){state("drive","ACCESS FAILED","bad");$("drivefile").textContent=e&&e.message?e.message:"Could not access Drive file.";}).apiGetDriveAssetInfo();\n}\nfunction run(){
+function checkDrive(){
+ state("drive","CHECKING","wait");
+ $("drivefile").textContent="—";
+ google.script.run.withSuccessHandler(function(info){
+  if(!info||!info.ok){
+   state("drive","ACCESS FAILED","bad");
+   $("drivefile").textContent=info&&info.error?info.error:"Unknown Drive error";
+   return;
+  }
+  state("drive","ACCESSIBLE","good");
+  var mb=(info.sizeBytes/1048576).toFixed(2)+" MB";
+  $("drivefile").textContent=info.name+" · "+mb;
+  $("detail").textContent="Drive access confirmed. Package: "+info.name+" ("+mb+"). Next step is to inspect the archive and build a safe, memory-aware asset index.";
+ }).withFailureHandler(function(e){
+  state("drive","ACCESS FAILED","bad");
+  $("drivefile").textContent=e&&e.message?e.message:"Could not access Drive file.";
+ }).apiGetDriveAssetInfo();
+}
+function run(){
  $("retry").disabled=true;state("rpc","REQUESTING","wait");state("binary","WAITING","wait");state("glb","WAITING","wait");state("draw","WAITING","wait");
  $("detail").textContent="Requesting the original model from the Apps Script server…";
  google.script.run.withSuccessHandler(function(payload){
