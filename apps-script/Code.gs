@@ -290,3 +290,59 @@ function buildExtractedAssetIndex() {
   Logger.log(JSON.stringify(result, null, 2));
   return result;
 }
+
+
+/**
+ * Prints a compact summary of the generated asset index.
+ * Reads only the JSON manifest; never opens the binary asset files.
+ */
+function summarizeExtractedAssetIndex() {
+  const root = DriveApp.getFolderById(PS_EXTRACTED_ASSET_FOLDER_ID);
+  const matches = root.getFilesByName("PORT_SOLANA_ASSET_INDEX.json");
+  if (!matches.hasNext()) {
+    throw new Error("Asset index not found. Run buildExtractedAssetIndex first.");
+  }
+
+  const manifestFile = matches.next();
+  const manifest = JSON.parse(manifestFile.getBlob().getDataAsString());
+  const byExtension = {};
+  const models = [];
+  const textures = [];
+  let modelBytes = 0;
+  let textureBytes = 0;
+
+  manifest.files.forEach(function(item) {
+    const match = item.name.match(/\.([^.]+)$/);
+    const ext = match ? match[1].toLowerCase() : "(no extension)";
+    byExtension[ext] = (byExtension[ext] || 0) + 1;
+
+    if (/^(glb|gltf|fbx|obj)$/i.test(ext)) {
+      modelBytes += item.bytes;
+      models.push({ path: item.path, bytes: item.bytes, id: item.id, mimeType: item.mimeType });
+    }
+    if (/^(png|jpe?g|webp|ktx2?|dds|tga)$/i.test(ext)) {
+      textureBytes += item.bytes;
+      textures.push({ path: item.path, bytes: item.bytes });
+    }
+  });
+
+  models.sort(function(a, b) { return b.bytes - a.bytes; });
+  textures.sort(function(a, b) { return b.bytes - a.bytes; });
+
+  const summary = {
+    ok: true,
+    rootFolder: manifest.rootFolder,
+    totalFiles: manifest.fileCount,
+    totalMegabytes: Math.round(manifest.totalBytes / 1048576 * 100) / 100,
+    extensionCounts: byExtension,
+    modelCount: models.length,
+    modelMegabytes: Math.round(modelBytes / 1048576 * 100) / 100,
+    textureCount: textures.length,
+    textureMegabytes: Math.round(textureBytes / 1048576 * 100) / 100,
+    largestModels: models.slice(0, 20),
+    largestTextures: textures.slice(0, 10)
+  };
+
+  Logger.log(JSON.stringify(summary, null, 2));
+  return summary;
+}
