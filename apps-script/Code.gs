@@ -679,3 +679,98 @@ function inspectMiamiCoreAssets() {
   Logger.log(JSON.stringify(result, null, 2));
   return result;
 }
+
+
+/**
+ * Compact audit of the tile containing the original player spawn.
+ * Confirms the geometry categories and coordinate ranges needed for a first map preview.
+ */
+function inspectMiamiSpawnTile() {
+  const root = DriveApp.getFolderById(PS_EXTRACTED_ASSET_FOLDER_ID);
+  const indexFiles = root.getFilesByName("PORT_SOLANA_ASSET_INDEX.json");
+  if (!indexFiles.hasNext()) throw new Error("Asset index not found. Build it first.");
+  const index = JSON.parse(indexFiles.next().getBlob().getDataAsString("UTF-8"));
+
+  const manifestItem = index.files.find(function(item) { return item.path === "miami/manifest.json"; });
+  if (!manifestItem) throw new Error("Miami manifest missing from asset index.");
+  const mapManifest = JSON.parse(DriveApp.getFileById(manifestItem.id).getBlob().getDataAsString("UTF-8"));
+
+  const size = mapManifest.tileSize || 200;
+  const spawn = mapManifest.playerSpawn;
+  const tx = Math.floor(spawn.x / size);
+  const tz = Math.floor(spawn.z / size);
+  const key = tx + "_" + tz;
+  const tilePath = "miami/tiles/" + key + ".json";
+  const tileItem = index.files.find(function(item) { return item.path === tilePath; });
+  if (!tileItem) throw new Error("Spawn tile " + tilePath + " is not in the asset index.");
+
+  const tile = JSON.parse(DriveApp.getFileById(tileItem.id).getBlob().getDataAsString("UTF-8"));
+  function pointsBounds(points, bounds) {
+    if (!Array.isArray(points)) return;
+    for (let n = 0; n + 1 < points.length; n += 2) {
+      const x = points[n] / (mapManifest.q || 10);
+      const z = points[n + 1] / (mapManifest.q || 10);
+      bounds.minX = Math.min(bounds.minX, x);
+      bounds.maxX = Math.max(bounds.maxX, x);
+      bounds.minZ = Math.min(bounds.minZ, z);
+      bounds.maxZ = Math.max(bounds.maxZ, z);
+    }
+  }
+  function scanPolygons(list, pointGetter) {
+    const bounds = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+    (list || []).forEach(function(item) { pointsBounds(pointGetter(item), bounds); });
+    if (!isFinite(bounds.minX)) return null;
+    return {
+      count: list.length,
+      bounds: {
+        minX: Math.round(bounds.minX * 100) / 100,
+        maxX: Math.round(bounds.maxX * 100) / 100,
+        minZ: Math.round(bounds.minZ * 100) / 100,
+        maxZ: Math.round(bounds.maxZ * 100) / 100
+      }
+    };
+  }
+
+  const buildingTypes = {};
+  const buildingStyles = {};
+  let minHeight = Infinity;
+  let maxHeight = -Infinity;
+  (tile.b || []).forEach(function(building) {
+    buildingTypes[building.t || "unknown"] = (buildingTypes[building.t || "unknown"] || 0) + 1;
+    buildingStyles[building.st || "unknown"] = (buildingStyles[building.st || "unknown"] || 0) + 1;
+    const h = Number(building.h) || 0;
+    minHeight = Math.min(minHeight, h);
+    maxHeight = Math.max(maxHeight, h);
+  });
+
+  const summary = {
+    ok: true,
+    tilePath: tilePath,
+    tileBytes: tileItem.bytes,
+    tileOrigin: { x0: tile.x0, z0: tile.z0 },
+    tileCoordinates: { i: tile.i, j: tile.j },
+    playerSpawn: spawn,
+    playerSpawnHeading: mapManifest.playerSpawnHeading,
+    geometryScale: 1 / (mapManifest.q || 10),
+    features: {
+      buildings: scanPolygons(tile.b, function(item) { return item.p; }),
+      land: scanPolygons(tile.ld, function(item) { return item.p; }),
+      sidewalks: scanPolygons(tile.sw, function(item) { return item.p; }),
+      landcover: scanPolygons(tile.lu, function(item) { return item.p; }),
+      footways: scanPolygons(tile.fw, function(item) { return item.p; }),
+      piers: scanPolygons(tile.pr, function(item) { return item.p; }),
+      roadEdgeReferences: (tile.r || []).length,
+      touchingRoadEdgeReferences: (tile.rt || []).length,
+      props: (tile.pp || []).length / 3,
+      storefrontRefs: (tile.sf || []).length,
+      benches: (tile.bn || []).length,
+      leanSpots: (tile.ls || []).length
+    },
+    buildingTypes: buildingTypes,
+    buildingStyles: buildingStyles,
+    buildingHeightRange: minHeight === Infinity ? null : { min: minHeight, max: maxHeight },
+    tileFieldNames: Object.keys(tile)
+  };
+  Logger.log(JSON.stringify(summary, null, 2));
+  return summary;
+}
