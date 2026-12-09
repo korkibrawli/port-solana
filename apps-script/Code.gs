@@ -880,7 +880,15 @@ function testMiamiTilePreviewPayload() {
  */
 function apiGetMiamiWorldTile(tileKey) {
   const key = tileKey == null || tileKey === "" ? "17_-1" : String(tileKey);
-  if (!/^(-?\\d+)_(-?\\d+)$/.test(key)) {
+  const tileParts = key.split("_");
+  const isTileCoordinate = tileParts.length === 2 &&
+    /^[0-9-]+$/.test(tileParts[0]) &&
+    /^[0-9-]+$/.test(tileParts[1]) &&
+    tileParts[0] !== "-" &&
+    tileParts[1] !== "-" &&
+    Number.isInteger(Number(tileParts[0])) &&
+    Number.isInteger(Number(tileParts[1]));
+  if (!isTileCoordinate) {
     throw new Error("Invalid tile key. Use a coordinate pair such as 17_-1.");
   }
 
