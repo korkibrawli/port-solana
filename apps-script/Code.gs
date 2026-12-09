@@ -608,3 +608,70 @@ function inspectMiamiTileGeometry() {
   Logger.log(JSON.stringify(result, null, 2));
   return result;
 }
+
+
+/**
+ * Confirms the Miami loader's supporting data files and summarizes the map manifest.
+ * Metadata and the small manifest are read; large road graph/grid data is not loaded.
+ */
+function inspectMiamiCoreAssets() {
+  const root = DriveApp.getFolderById(PS_EXTRACTED_ASSET_FOLDER_ID);
+  const indexFiles = root.getFilesByName("PORT_SOLANA_ASSET_INDEX.json");
+  if (!indexFiles.hasNext()) throw new Error("Asset index not found. Build it first.");
+  const manifestIndex = JSON.parse(indexFiles.next().getBlob().getDataAsString("UTF-8"));
+  const byPath = {};
+  manifestIndex.files.forEach(function(item) { byPath[item.path] = item; });
+
+  const expected = [
+    "miami/manifest.json",
+    "miami/roadgraph.json",
+    "miami/peds.json",
+    "miami/spots.json",
+    "miami/map.json",
+    "miami/names.json",
+    "miami/grid.bin",
+    "miami/tiles.bundle.json"
+  ];
+
+  const coreFiles = expected.map(function(path) {
+    const item = byPath[path];
+    return {
+      path: path,
+      found: !!item,
+      bytes: item ? item.bytes : null,
+      mimeType: item ? item.mimeType : null,
+      fileId: item ? item.id : null
+    };
+  });
+
+  const manifestItem = byPath["miami/manifest.json"];
+  if (!manifestItem) throw new Error("miami/manifest.json is missing from the extracted Drive folder.");
+  const mapManifest = JSON.parse(DriveApp.getFileById(manifestItem.id).getBlob().getDataAsString("UTF-8"));
+
+  const result = {
+    ok: true,
+    coreFilesFound: coreFiles.filter(function(item) { return item.found; }).length,
+    coreFilesExpected: coreFiles.length,
+    missingCoreFiles: coreFiles.filter(function(item) { return !item.found; }).map(function(item) { return item.path; }),
+    coreFiles: coreFiles,
+    map: {
+      source: mapManifest.source,
+      attribution: mapManifest.attribution,
+      bounds: mapManifest.bounds,
+      tileSize: mapManifest.tileSize,
+      tileRange: mapManifest.tileRange,
+      tileCount: (mapManifest.tiles || []).length,
+      playerSpawn: mapManifest.playerSpawn,
+      playerSpawnHeading: mapManifest.playerSpawnHeading,
+      surfaces: mapManifest.surfaces,
+      zones: mapManifest.zones,
+      districts: mapManifest.districts,
+      props: mapManifest.props,
+      stats: mapManifest.stats,
+      dataFiles: mapManifest.files
+    }
+  };
+
+  Logger.log(JSON.stringify(result, null, 2));
+  return result;
+}
