@@ -346,3 +346,108 @@ function summarizeExtractedAssetIndex() {
   Logger.log(JSON.stringify(summary, null, 2));
   return summary;
 }
+
+
+/** Resolve a glTF URI against the model's folder without using external services. */
+function resolveAssetPath_(modelPath, uri) {
+  if (!uri || /^data:/i.test(uri) || /^[a-z]+:\/\//i.test(uri)) return null;
+  let clean = String(uri).split("#")[0].split("?")[0];
+  try { clean = decodeURIComponent(clean); } catch (e) {}
+  const base = modelPath.split("/");
+  base.pop();
+  const parts = clean.charAt(0) === "/" ? [] : base;
+  clean.replace(/^\//, "").split("/").forEach(function(part) {
+    if (!part || part === ".") return;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  });
+  return parts.join("/");
+}
+
+/**
+ * Audits model dependencies and samples the Miami tile JSON schema.
+ * Reads only small JSON model descriptions and a handful of map tiles;
+ * it does not load texture or geometry binary data into the browser.
+ */
+function auditOriginalMapAssets() {
+  const root = DriveApp.getFolderById(PS_EXTRACTED_ASSET_FOLDER_ID);
+  const manifestFiles = root.getFilesByName("PORT_SOLANA_ASSET_INDEX.json");
+  if (!manifestFiles.hasNext()) throw new Error("Asset index not found. Build it first.");
+  const manifest = JSON.parse(manifestFiles.next().getBlob().getDataAsString("UTF-8"));
+  const byPath = {};
+  manifest.files.forEach(function(item) { byPath[item.path] = item; });
+
+  const gltfs = manifest.files.filter(function(item) { return /\.gltf$/i.test(item.path); });
+  const gltfReport = [];
+  const missing = [];
+  let embeddedUriCount = 0;
+
+  gltfs.forEach(function(item) {
+    const file = DriveApp.getFileById(item.id);
+    const doc = JSON.parse(file.getBlob().getDataAsString("UTF-8"));
+    const refs = [];
+    (doc.buffers || []).forEach(function(entry) {
+      if (entry.uri) refs.push({ kind: "buffer", uri: entry.uri });
+    });
+    (doc.images || []).forEach(function(entry) {
+      if (entry.uri) refs.push({ kind: "image", uri: entry.uri });
+    });
+
+    const dependencies = refs.map(function(ref) {
+      if (/^data:/i.test(ref.uri)) {
+        embeddedUriCount++;
+        return { kind: ref.kind, source: "embedded data URI", found: true };
+      }
+      const resolved = resolveAssetPath_(item.path, ref.uri);
+      if (!resolved) {
+        return { kind: ref.kind, source: "external URI", found: false, uri: ref.uri };
+      }
+      const match = byPath[resolved];
+      if (!match) missing.push({ model: item.path, dependency: resolved });
+      return {
+        kind: ref.kind,
+        path: resolved,
+        found: !!match,
+        bytes: match ? match.bytes : null,
+        mimeType: match ? match.mimeType : null
+      };
+    });
+
+    gltfReport.push({
+      path: item.path,
+      bytes: item.bytes,
+      nodes: (doc.nodes || []).length,
+      meshes: (doc.meshes || []).length,
+      materials: (doc.materials || []).length,
+      dependencies: dependencies
+    });
+  });
+
+  const tileFiles = manifest.files.filter(function(item) {
+    return /^miami\/tiles\/.*\.json$/i.test(item.path);
+  });
+  const tileSamples = tileFiles.slice(0, 8).map(function(item) {
+    const doc = JSON.parse(DriveApp.getFileById(item.id).getBlob().getDataAsString("UTF-8"));
+    const keys = Object.keys(doc || {});
+    const types = {};
+    keys.forEach(function(key) {
+      const value = doc[key];
+      types[key] = value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
+    });
+    return { path: item.path, bytes: item.bytes, keys: keys, valueTypes: types };
+  });
+
+  const report = {
+    ok: true,
+    totalIndexedFiles: manifest.fileCount,
+    gltfFilesAudited: gltfReport.length,
+    glbFiles: manifest.files.filter(function(item) { return /\.glb$/i.test(item.path); }).length,
+    miamiTileJsonFiles: tileFiles.length,
+    embeddedDataUris: embeddedUriCount,
+    missingDependencies: missing,
+    gltfModels: gltfReport,
+    miamiTileSamples: tileSamples
+  };
+  Logger.log(JSON.stringify(report, null, 2));
+  return report;
+}
