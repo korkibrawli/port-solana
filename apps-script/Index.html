@@ -466,8 +466,9 @@ async function applyCloudCareer(snapshot){
  if(playerStyle.avatar!==previousAvatar&&loader)await loadPlayerAvatarPath(playerStyle.avatar);
  if(playerModel){playerModel.position.copy(player.position);playerModel.rotation.y=player.heading;playerModel.visible=!vehicle.active;}
  if(vehicleMesh){
-  scene.remove(vehicleMesh);vehicleMesh=makeVehicleModel(garage.selected,garage.paint);
+  scene.remove(vehicleMesh);vehicleMesh=makeVehicleModel(garage.modelKey||garage.selected,garage.paint);
   vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;scene.add(vehicleMesh);
+  vehicle.modelKey=garage.modelKey||garage.selected;
  }
  removeJobMarkers();
  if(mission.active)mission.targets.forEach((point,index)=>jobMarkers.push(add3DMarker(point,mission.kind==="race"?0xffad60:mission.kind==="sightseeing"?0xffd36a:0x40e5cd,String(index+1))));
@@ -1065,8 +1066,7 @@ async function setEngineSound(style){
  const spec=originalVehicleSpecs&&originalVehicleSpecs[style];
  const cls=spec&&spec.cls||style;
  const type=["van","pickup","truck","bus"].includes(cls)?"diesel":
-  ["sports","super","muscle","suv","sport"].includes(cls)?"v8":
-  cls==="van"?"diesel":"i4";
+  ["sports","super","muscle","suv","sport"].includes(cls)?"v8":"i4";
  if(type===engineSoundKind&&engineIdle&&engineMove&&engineHigh)return;
  const [idle,moving,high]=await Promise.all([
   createAudio("audio/vehicles/"+type+"_idle.ogg",true,.38),
@@ -1596,9 +1596,10 @@ async function startGame(){
   const save=readSave();if(save&&save.position){player.position.set(Number(save.position.x)||spawn.x,Number(save.position.y)||spawn.y,Number(save.position.z)||spawn.z);player.heading=Number(save.heading)||player.heading;}
   config.player.position=player.position;
   const carSpawn=randomRoadPoint(player.position,40);
-  vehicle={position:carSpawn.position.clone(),heading:carSpawn.heading||0,speed:0,active:false};
+  vehicle={position:carSpawn.position.clone(),heading:carSpawn.heading||0,speed:0,active:false,style:garage.selected,modelKey:garage.modelKey||"compact",steering:0};
   restoreCareer(save);
-  vehicleMesh=makeVehicleModel(garage.selected,garage.paint);vehicleMesh.position.copy(vehicle.position);scene.add(vehicleMesh);
+  vehicleMesh=makeVehicleModel(garage.modelKey||garage.selected,garage.paint);vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;scene.add(vehicleMesh);
+  vehicle.modelKey=garage.modelKey||garage.selected;
   if(mission.active){mission.targets.forEach((point,index)=>jobMarkers.push(add3DMarker(point,mission.kind==="race"?0xffad60:mission.kind==="sightseeing"?0xffd36a:0x40e5cd,String(index+1))));}
   setProgress(58,"LOADING ORIGINAL PLAYER CHARACTER…");
   await loadAvatar();
