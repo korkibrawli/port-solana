@@ -34,6 +34,6 @@ Accounts are optional. Registration accepts a username (3–18 letters, numbers,
 
 Asset bytes are requested through `google.script.run` and mirrored privately in Drive; the browser does not contact GitHub directly. Asset requests are batched and automatically split if a group is too large.
 
-The city uses the original Miami renderer, map, 22-entry city model manifest, civilian model catalogue, and non-combat ambience/vehicle/footstep assets. The original combat/robbery bootstrap and combat audio are not used.
+The city uses the original Miami renderer and map, all 27 city model files (including the three non-manifest low-detail variants and two Quaternius plants), the full 120-model civilian catalogue in rotating batches, and on-demand ambience, voice, venue, vehicle, and surface-footstep sound catalogues. The original combat/robbery bootstrap and combat audio are not used.
 
 Static syntax checks are not a deployed browser test. The first web-app load may reveal a sandbox, permission, or asset-path issue that needs correction.
