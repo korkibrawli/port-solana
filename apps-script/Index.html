@@ -113,13 +113,14 @@ body{font-family:Inter,Arial,sans-serif}
   <div class="stat"><small>CITY JOB</small><strong id="jobHud">FREE ROAM</strong></div>
  </div>
  <div id="toast"></div>
- <div id="jobHint">ZQSD MOVE · E INTERACT · G GARAGE · J JOBS · O PROPERTIES · C CAREER</div>
+ <div id="jobHint">ZQSD MOVE · E INTERACT · G GARAGE · J JOBS · O PROPERTIES · C CAREER · R WEATHER</div>
  <div id="bottomActions">
   <button class="hud-btn" id="mapButton">MAP</button>
   <button class="hud-btn" id="jobsButton">CITY JOBS</button>
   <button class="hud-btn" id="garageButton">GARAGE</button>
   <button class="hud-btn" id="propertiesButton">PROPERTIES</button>
   <button class="hud-btn" id="careerButton">CAREER</button>
+  <button class="hud-btn" id="weatherButton">WEATHER</button>
   <button class="hud-btn" id="accountButton">ACCOUNT</button>
   <button class="hud-btn primary" id="saveButton">SAVE</button>
  </div>
@@ -142,6 +143,7 @@ const ACCOUNT_KEY="PORT_SOLANA_ACCOUNT_SESSION_V1";
 const keys=Object.create(null),assetPromises=new Map(),assetUrls=new Map(),blobUrls=[];
 let THREE=null,renderer=null,scene=null,camera=null,world=null,city=null,worldData=null,config=null,loader=null,environment=null,post=null,surfaceSelector=null;
 let player=null,playerModel=null,playerRig=null,playerAnimationPhase=0,vehicle=null,vehicleMesh=null,traffic=[],pedestrians=[],pedestrianModels=[],pedestrianCatalog=[],pedestrianCursor=0;
+let weatherRaining=false,rainMesh=null,rainGeometry=null,rainVelocities=null,rainCount=520;
 let propModels=[],collectibles=[],jobTargets=[],jobMarkers=[],properties=[],ownedProperties=[];
 let cash=500,xp=0,level=1,stats={deliveries:0,taxiFares:0,races:0,tokens:0,photos:0};
 let garage={owned:["compact"],selected:"compact",paint:"#087d78",engine:0,handling:0};
@@ -832,7 +834,58 @@ function playCatalogSound(category,key,volume){
  const path=pickAudioPath(category,key);
  if(path)playOneShot(path,volume);
 }
+function createRainSystem(){
+ if(rainMesh||!THREE.PSThree)return;
+ const T=THREE.PSThree;
+ const positions=new Float32Array(rainCount*6);
+ rainVelocities=new Float32Array(rainCount);
+ for(let i=0;i<rainCount;i++){
+  const x=Math.random()*64-32,y=Math.random()*30+2,z=Math.random()*64-32;
+  const at=i*6;
+  positions[at]=x;positions[at+1]=y;positions[at+2]=z;
+  positions[at+3]=x+.035;positions[at+4]=y-.72;positions[at+5]=z+.025;
+  rainVelocities[i]=18+Math.random()*8;
+ }
+ rainGeometry=new T.BufferGeometry();
+ rainGeometry.setAttribute("position",new T.BufferAttribute(positions,3));
+ const material=new T.LineBasicMaterial({color:0xa7cfe8,transparent:true,opacity:.28,depthWrite:false});
+ rainMesh=new T.LineSegments(rainGeometry,material);
+ rainMesh.frustumCulled=false;scene.add(rainMesh);
+}
+function removeRainSystem(){
+ if(rainMesh&&scene)scene.remove(rainMesh);
+ if(rainGeometry)rainGeometry.dispose();
+ if(rainMesh&&rainMesh.material)rainMesh.material.dispose();
+ rainMesh=null;rainGeometry=null;rainVelocities=null;
+}
+function setWeatherRaining(enabled){
+ const next=!!enabled;
+ if(next===weatherRaining)return;
+ weatherRaining=next;
+ if(weatherRaining)createRainSystem();else removeRainSystem();
+ currentAmbiencePath="";
+ refreshAmbientSound();
+ notify(weatherRaining?"LIGHT RAIN · RAIN AMBIENCE ON":"WEATHER CLEAR · LOCAL CITY AMBIENCE RESTORED");
+}
+function updateWeather(dt){
+ if(!weatherRaining)return;
+ if(!rainMesh)createRainSystem();
+ if(!rainMesh||!rainGeometry||!player)return;
+ const center=vehicle&&vehicle.active?vehicle.position:player.position;
+ rainMesh.position.set(center.x,0,center.z);
+ const positions=rainGeometry.attributes.position.array;
+ for(let i=0;i<rainCount;i++){
+  const at=i*6;
+  let x=positions[at],y=positions[at+1],z=positions[at+2];
+  y-=rainVelocities[i]*dt;
+  if(y<0){x=Math.random()*64-32;y=26+Math.random()*8;z=Math.random()*64-32;}
+  positions[at]=x;positions[at+1]=y;positions[at+2]=z;
+  positions[at+3]=x+.035;positions[at+4]=y-.72;positions[at+5]=z+.025;
+ }
+ rainGeometry.attributes.position.needsUpdate=true;
+}
 function chooseAmbientPath(){
+ if(weatherRaining)return pickAudioPath("ambience","bed_rain")||"audio/ambience/bed_rain_01.ogg";
  let district="";
  try{
   const value=worldData&&worldData.districtAt?worldData.districtAt(player.position.x,player.position.z):"";
@@ -1148,6 +1201,7 @@ function onKeyDown(event){
  if(key==="m"&&!event.repeat)openMenu("map");
  if(key==="c"&&!event.repeat)openMenu("career");
  if(key==="h"&&!event.repeat&&vehicle.active){const horn=garage.selected==="van"?"horn_truck":garage.selected==="suv"?"horn_suv":garage.selected==="compact"?"horn_compact":"horn_sedan";playCatalogSound("vehicles",horn,.45);}
+ if(key==="r"&&!event.repeat&&!paused&&!$("menu").classList.contains("show"))setWeatherRaining(!weatherRaining);
  if((key==="escape"||key==="p")&&!event.repeat){if($("menu").classList.contains("show"))closeMenu();else{paused=!paused;$("pause").classList.toggle("show",paused);}}
 }
 function onKeyUp(event){keys[String(event.key||"").toLowerCase()]=false;}
@@ -1194,6 +1248,7 @@ function renderFrame(now){
    loadNextPedestrianBatch(true,true).catch(error=>console.warn("[PORT SOLANA civilian rotation]",error));
   }
   for(const updater of config.updaters){try{updater(dt);}catch(error){console.warn("[city update]",error);}}
+  updateWeather(dt);
   updateCamera(dt);
  }
  if(vehicleMesh){vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;}
@@ -1268,7 +1323,7 @@ citySource=citySource.replace("Eo(n,\"trash\",bs[0],a.bin.filter(r=>r.k!==1),{ca
   PSDirectionalLight:core.PSDirectionalLight,PSAmbientLight:core.PSAmbientLight,PSFog:core.PSFog,
   PSColor:core.PSColor,PSVector3:core.PSVector3,PSGroup:core.PSGroup,PSMesh:core.PSMesh,
   PSBoxGeometry:core.PSBoxGeometry,PSSphereGeometry:core.PSSphereGeometry,PSCylinderGeometry:core.PSCylinderGeometry,
-  PSPlaneGeometry:core.PSPlaneGeometry,PSMeshStandardMaterial:core.PSMeshStandardMaterial,PSCapsuleGeometry:core.PSCapsuleGeometry,PSCloneSkinned:core.PSCloneSkinned
+  PSPlaneGeometry:core.PSPlaneGeometry,PSMeshStandardMaterial:core.PSMeshStandardMaterial,PSCapsuleGeometry:core.PSCapsuleGeometry,PSCloneSkinned:core.PSCloneSkinned,PSThree:core.PSThree
  };
  if(!THREE.PSWebGLRenderer||!THREE.PSScene||!THREE.PSVector3)throw new Error("Three.js core exports could not be initialised.");
  return await import(cityUrl);
@@ -1385,6 +1440,7 @@ function initActions(){
  $("jobsButton").addEventListener("click",()=>openMenu("jobs"));
  $("propertiesButton").addEventListener("click",()=>openMenu("properties"));
  $("careerButton").addEventListener("click",()=>openMenu("career"));
+ $("weatherButton").addEventListener("click",()=>setWeatherRaining(!weatherRaining));
  $("mapButton").addEventListener("click",()=>openMenu("map"));
  $("saveButton").addEventListener("click",()=>{saveGame(false);if(accountToken)cloudSaveCareer(false);});
  $("accountButton").addEventListener("click",()=>openMenu("account"));
