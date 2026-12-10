@@ -665,16 +665,90 @@ function spawnPedestrians(count){
   pedestrians.push({root:root,rig:createRigAnimator(root),target:destination,speed:.7+Math.random()*.55,phase:Math.random()*6});
  }
 }
+function setTrafficLane(car,edge,dir){
+ const total=(edge.lanesFwd||0)+(edge.lanesBack||0);
+ const lanes=Math.max(1,dir>0?(edge.lanesFwd||1):(edge.lanesBack||1));
+ const width=Math.min(3.7,Math.max(2.6,((edge.width||7)-(edge.kind==="motorway"?0:1))/Math.max(1,total)));
+ const lane=Math.floor(Math.random()*lanes);
+ car.laneOffset=(Math.max(1,total)/2-lane-.5)*width;
+}
+function advanceTrafficEdge(car){
+ const graph=worldData&&worldData.roadGraph;
+ if(!graph||!car.edge)return false;
+ const current=car.edge,nodeId=car.dir>0?current.b:current.a;
+ const endpoint=graph.pointAt(current,car.dir>0?current.length:0,{});
+ const incomingX=endpoint.dx*car.dir,incomingZ=endpoint.dz*car.dir;
+ let candidates=[];
+ try{candidates=graph.edgesAt(nodeId)||[];}catch(error){candidates=[];}
+ let best=null,bestScore=-2;
+ for(const edge of candidates){
+  if(!edge||edge.id===current.id||edge.length<28)continue;
+  if(/motorway|trunk|rail|ferry/.test(edge.kind||""))continue;
+  const dir=edge.a===nodeId?1:-1;
+  const distance=dir>0?Math.min(1,edge.length*.05):Math.max(0,edge.length-Math.min(1,edge.length*.05));
+  const sample=graph.pointAt(edge,distance,{});
+  const outX=sample.dx*dir,outZ=sample.dz*dir;
+  const score=incomingX*outX+incomingZ*outZ;
+  if(score>bestScore){bestScore=score;best={edge:edge,dir:dir,distance:distance};}
+ }
+ if(!best){
+  car.dir*=-1;
+  car.distance=car.dir>0?0:current.length;
+  return false;
+ }
+ car.edge=best.edge;car.dir=best.dir;car.distance=best.distance;
+ setTrafficLane(car,car.edge,car.dir);
+ return true;
+}
+function updateRoadTrafficCar(car,dt){
+ const graph=worldData&&worldData.roadGraph;
+ if(!graph||!car.edge){
+  const target=car.target;
+  if(!target)return;
+  const delta=new THREE.PSVector3(target.x-car.root.position.x,0,target.z-car.root.position.z);
+  if(delta.length()<12){const next=randomRoadPoint(car.root.position,420);car.target=next.position;return;}
+  delta.normalize();
+  const x=car.root.position.x+delta.x*car.speed*dt,z=car.root.position.z+delta.z*car.speed*dt;
+  if(isSafeLand(x,z,1.5)){car.root.position.x=x;car.root.position.z=z;}
+  car.root.position.y=groundAt(car.root.position.x,car.root.position.z);
+  car.heading=Math.atan2(delta.x,delta.z);car.root.rotation.y=car.heading;
+  return;
+ }
+ car.distance+=car.speed*dt*car.dir;
+ let transitions=0;
+ while((car.distance<0||car.distance>car.edge.length)&&transitions<3){
+  const overflow=car.distance<0?-car.distance:car.distance-car.edge.length;
+  if(!advanceTrafficEdge(car))break;
+  car.distance=car.dir>0?car.distance+overflow:car.distance-overflow;
+  transitions++;
+ }
+ car.distance=Math.max(0,Math.min(car.edge.length,car.distance));
+ const point=graph.pointAt(car.edge,car.distance,{});
+ const offset=car.laneOffset*car.dir;
+ const x=point.x-point.dz*offset,z=point.z+point.dx*offset;
+ const heading=Math.atan2(point.dx*car.dir,point.dz*car.dir);
+ if(isSafeLand(x,z,1.25)){
+  car.root.position.set(x,groundAt(x,z),z);
+ }else{
+  car.speed=Math.max(2,car.speed*.55);
+ }
+ car.heading=heading;car.root.rotation.y=heading;
+}
 function createTraffic(){
  for(let i=0;i<14;i++){
   const start=randomRoadPoint(player.position,160+Math.random()*360);
-  const next=randomRoadPoint(start.position,220+Math.random()*360);
   const group=makeVehicleModel(["compact","sport","suv","van"][i%4],palette[(i+1)%palette.length]);
+  const edge=worldData&&worldData.roadGraph&&worldData.roadGraph.edges[start.edgeId]||null;
+  const trafficCar={
+   root:group,edge:edge,dir:Number(start.dir)||1,distance:Number(start.s)||0,
+   laneOffset:Number(start.laneOffset)||0,speed:4.5+Math.random()*5,heading:start.heading||0,
+   target:null
+  };
+  if(edge)setTrafficLane(trafficCar,edge,trafficCar.dir);
   group.position.copy(start.position);
   group.position.y=groundAt(group.position.x,group.position.z);
-  group.rotation.y=start.heading||0;
-  scene.add(group);
-  traffic.push({root:group,target:next.position,speed:4.5+Math.random()*5,heading:start.heading||0});
+  group.rotation.y=start.heading||0;scene.add(group);
+  traffic.push(trafficCar);
  }
 }
 function createWorldCollectibles(){
@@ -740,11 +814,7 @@ function updateActivities(dt){
   if(delta.length()<2){npc.target=randomSidewalkPoint(npc.root.position,100+Math.random()*100);npc.phase+=dt*.8;animateRig(npc.rig,npc.phase,.08,false);return;}
   delta.normalize();npc.root.position.x+=delta.x*npc.speed*dt;npc.root.position.z+=delta.z*npc.speed*dt;npc.root.position.y=groundAt(npc.root.position.x,npc.root.position.z);npc.root.rotation.y=Math.atan2(delta.x,delta.z);npc.phase+=dt*6;animateRig(npc.rig,npc.phase,.48,true);
  });
- traffic.forEach(car=>{
-  const delta=new THREE.PSVector3(car.target.x-car.root.position.x,0,car.target.z-car.root.position.z);
-  if(delta.length()<12){const next=randomRoadPoint(car.root.position,700);car.target=next.position;return;}
-  delta.normalize();car.root.position.x+=delta.x*car.speed*dt;car.root.position.z+=delta.z*car.speed*dt;car.root.position.y=groundAt(car.root.position.x,car.root.position.z);car.heading=Math.atan2(delta.x,delta.z);car.root.rotation.y=car.heading;
- });
+ traffic.forEach(car=>updateRoadTrafficCar(car,dt));
 }
 function updateOnFoot(dt){
  const forward=(keys.z||keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
