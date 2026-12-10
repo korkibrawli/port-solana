@@ -141,7 +141,7 @@ const SAVE_KEY="PORT_SOLANA_ORIGINAL_CITY_SAVE_V1";
 const ACCOUNT_KEY="PORT_SOLANA_ACCOUNT_SESSION_V1";
 const keys=Object.create(null),assetPromises=new Map(),assetUrls=new Map(),blobUrls=[];
 let THREE=null,renderer=null,scene=null,camera=null,world=null,city=null,worldData=null,config=null,loader=null,environment=null,post=null,surfaceSelector=null;
-let player=null,playerModel=null,vehicle=null,vehicleMesh=null,traffic=[],pedestrians=[],pedestrianModels=[],pedestrianCatalog=[],pedestrianCursor=0;
+let player=null,playerModel=null,playerRig=null,playerAnimationPhase=0,vehicle=null,vehicleMesh=null,traffic=[],pedestrians=[],pedestrianModels=[],pedestrianCatalog=[],pedestrianCursor=0;
 let propModels=[],collectibles=[],jobTargets=[],jobMarkers=[],properties=[],ownedProperties=[];
 let cash=500,xp=0,level=1,stats={deliveries:0,taxiFares:0,races:0,tokens:0,photos:0};
 let garage={owned:["compact"],selected:"compact",paint:"#087d78",engine:0,handling:0};
@@ -293,7 +293,48 @@ function makeVehicleModel(style,paint){
  root.userData.bodyMaterial=bodyMat;
  return root;
 }
-function cloneModel(root){return root.clone(true);}
+function cloneModel(root){
+ try{return THREE.PSCloneSkinned?THREE.PSCloneSkinned(root):root.clone(true);}
+ catch(error){console.warn("[PORT SOLANA skinned clone]",error);return root.clone(true);}
+}
+function createRigAnimator(root){
+ const bones=Object.create(null);
+ if(root&&typeof root.traverse==="function")root.traverse(node=>{
+  if(!node.isBone)return;
+  const name=String(node.name||"").replace(/^mixamorig:/i,"");
+  if(!name)return;
+  bones[name]={node:node,rx:node.rotation.x,ry:node.rotation.y,rz:node.rotation.z,py:node.position.y};
+ });
+ return Object.keys(bones).length?bones:null;
+}
+function animateRig(rig,phase,amount,moving){
+ if(!rig)return;
+ const stride=(Number(amount)||0)*(moving?1:.12);
+ const swing=Math.sin(phase)*stride;
+ const leftBend=Math.max(0,Math.sin(phase+Math.PI/2))*stride;
+ const rightBend=Math.max(0,Math.sin(phase-Math.PI/2))*stride;
+ function rotate(name,x,y,z){
+  const bone=rig[name];if(!bone)return;
+  bone.node.rotation.set(bone.rx+x,bone.ry+y,bone.rz+z);
+ }
+ function bob(name,offset){
+  const bone=rig[name];if(!bone)return;
+  bone.node.position.y=bone.py+offset;
+ }
+ rotate("Hips",swing*.055,0,Math.sin(phase*.5)*stride*.018);
+ rotate("LeftUpLeg",swing*.52,0,0);
+ rotate("RightUpLeg",-swing*.52,0,0);
+ rotate("LeftLeg",leftBend*.72,0,0);
+ rotate("RightLeg",rightBend*.72,0,0);
+ rotate("LeftFoot",-leftBend*.12,0,0);
+ rotate("RightFoot",-rightBend*.12,0,0);
+ rotate("LeftArm",-swing*.30,0,0);
+ rotate("RightArm",swing*.30,0,0);
+ rotate("LeftForeArm",Math.max(0,swing)*.10,0,0);
+ rotate("RightForeArm",Math.max(0,-swing)*.10,0,0);
+ rotate("Spine",0,0,Math.sin(phase)*stride*.012);
+ bob("Hips",moving?Math.abs(Math.sin(phase*2))*.018:Math.sin(phase)*.004);
+}
 function createBuildingCollisionIndex(buildings){
  buildingBuckets=new Map();
  (buildings||[]).forEach(building=>{
@@ -521,7 +562,7 @@ async function loadPlayerAvatarPath(path){
  next.scale.setScalar(1);next.position.copy(player.position);next.rotation.y=player.heading;next.visible=!vehicle.active;
  next.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
  if(playerModel)scene.remove(playerModel);
- playerModel=next;scene.add(playerModel);playerStyle.avatar=safePath;
+ playerModel=next;playerRig=createRigAnimator(playerModel);scene.add(playerModel);playerStyle.avatar=safePath;
  applyPlayerOutfit(playerStyle.outfit);
  return true;
 }
@@ -616,7 +657,7 @@ function spawnPedestrians(count){
   const root=source?cloneModel(source):makeFallbackPerson();
   const start=randomSidewalkPoint(player.position,180+Math.random()*500),destination=randomSidewalkPoint(start,90+Math.random()*120);
   root.position.set(start.x,groundAt(start.x,start.z),start.z);root.rotation.y=Math.random()*Math.PI*2;scene.add(root);
-  pedestrians.push({root:root,target:destination,speed:.65+Math.random()*.45,phase:Math.random()*6});
+  pedestrians.push({root:root,rig:createRigAnimator(root),target:destination,speed:.65+Math.random()*.45,phase:Math.random()*6});
  }
 }
 function createTraffic(){
@@ -687,8 +728,8 @@ function updateActivities(dt){
  });
  pedestrians.forEach(npc=>{
   const delta=new THREE.PSVector3(npc.target.x-npc.root.position.x,0,npc.target.z-npc.root.position.z);
-  if(delta.length()<2){npc.target=randomSidewalkPoint(npc.root.position,100+Math.random()*100);return;}
-  delta.normalize();npc.root.position.x+=delta.x*npc.speed*dt;npc.root.position.z+=delta.z*npc.speed*dt;npc.root.position.y=groundAt(npc.root.position.x,npc.root.position.z);npc.root.rotation.y=Math.atan2(delta.x,delta.z);npc.phase+=dt*5;
+  if(delta.length()<2){npc.target=randomSidewalkPoint(npc.root.position,100+Math.random()*100);npc.phase+=dt*.8;animateRig(npc.rig,npc.phase,.08,false);return;}
+  delta.normalize();npc.root.position.x+=delta.x*npc.speed*dt;npc.root.position.z+=delta.z*npc.speed*dt;npc.root.position.y=groundAt(npc.root.position.x,npc.root.position.z);npc.root.rotation.y=Math.atan2(delta.x,delta.z);npc.phase+=dt*6;animateRig(npc.rig,npc.phase,.48,true);
  });
  traffic.forEach(car=>{
   const delta=new THREE.PSVector3(car.target.x-car.root.position.x,0,car.target.z-car.root.position.z);
@@ -1157,6 +1198,11 @@ function renderFrame(now){
  }
  if(vehicleMesh){vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;}
  if(playerModel){playerModel.visible=!vehicle.active;playerModel.position.copy(player.position);playerModel.rotation.y=player.heading;}
+ if(playerRig&&!vehicle.active){
+  const moving=!!(keys.z||keys.q||keys.s||keys.d||keys.w||keys.a||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright);
+  playerAnimationPhase+=dt*(moving?(keys.shift?8.7:6.2):.9);
+  animateRig(playerRig,playerAnimationPhase,moving?(keys.shift?.76:.52):.08,moving);
+ }
  if(post&&typeof post.render==="function")post.render(dt);else renderer.render(scene,camera);
  updateAudio();
  if(now-streamCheck>250){updateMinimap();streamCheck=now;}
@@ -1178,7 +1224,7 @@ async function loadOriginalRuntime(){
  mainSource=mainSource.replace('"Soldier.glb"','"Michelle.glb"');
  mainSource=mainSource.replace('import("./city-Cwog6g1X.js")','import(window.__PS_MODULE_URLS.city)');
  mainSource=mainSource.replace(/import\.meta\.url/g,"document.baseURI");
- mainSource+='\nexport{Du as PSWebGLRenderer,Z0 as PSScene,ee as PSPerspectiveCamera,Dn as PSDirectionalLight,Tu as PSAmbientLight,P0 as PSFog,fI as PSColor,q as PSVector3,oC as PSGroup,ag as PSMesh,sg as PSBoxGeometry,Pg as PSSphereGeometry,YI as PSCylinderGeometry,iC as PSPlaneGeometry,jI as PSMeshStandardMaterial,cQ as PSCapsuleGeometry,xC as PSTorusGeometry,vL as PSDRACOLoader,H2 as PSCreateEnvironment,yY as PSCreatePost,D1 as PSCreateSurfaceSelector,Lm as PSThree,wC as PSSRGBColorSpace,J0 as PSEACESFilmicToneMapping,F0 as PSPCFSoftShadowMap};\n';
+ mainSource+='\nexport{Du as PSWebGLRenderer,Z0 as PSScene,ee as PSPerspectiveCamera,Dn as PSDirectionalLight,Tu as PSAmbientLight,P0 as PSFog,fI as PSColor,q as PSVector3,oC as PSGroup,ag as PSMesh,sg as PSBoxGeometry,Pg as PSSphereGeometry,YI as PSCylinderGeometry,iC as PSPlaneGeometry,jI as PSMeshStandardMaterial,cQ as PSCapsuleGeometry,xC as PSTorusGeometry,vL as PSDRACOLoader,H2 as PSCreateEnvironment,yY as PSCreatePost,D1 as PSCreateSurfaceSelector,qL as PSCloneSkinned,Lm as PSThree,wC as PSSRGBColorSpace,J0 as PSEACESFilmicToneMapping,F0 as PSPCFSoftShadowMap};\n';
  const mainUrl=URL.createObjectURL(new Blob([mainSource],{type:"text/javascript"}));blobUrls.push(mainUrl);
  let dataSource=src.data.replace('from"./index-D9wqGt8m.js"','from"'+mainUrl+'"').replace(/import\.meta\.url/g,"document.baseURI");
  let devSource=src.devProvider.replace(/import\.meta\.url/g,"document.baseURI");
@@ -1222,7 +1268,7 @@ citySource=citySource.replace("Eo(n,\"trash\",bs[0],a.bin.filter(r=>r.k!==1),{ca
   PSDirectionalLight:core.PSDirectionalLight,PSAmbientLight:core.PSAmbientLight,PSFog:core.PSFog,
   PSColor:core.PSColor,PSVector3:core.PSVector3,PSGroup:core.PSGroup,PSMesh:core.PSMesh,
   PSBoxGeometry:core.PSBoxGeometry,PSSphereGeometry:core.PSSphereGeometry,PSCylinderGeometry:core.PSCylinderGeometry,
-  PSPlaneGeometry:core.PSPlaneGeometry,PSMeshStandardMaterial:core.PSMeshStandardMaterial,PSCapsuleGeometry:core.PSCapsuleGeometry
+  PSPlaneGeometry:core.PSPlaneGeometry,PSMeshStandardMaterial:core.PSMeshStandardMaterial,PSCapsuleGeometry:core.PSCapsuleGeometry,PSCloneSkinned:core.PSCloneSkinned
  };
  if(!THREE.PSWebGLRenderer||!THREE.PSScene||!THREE.PSVector3)throw new Error("Three.js core exports could not be initialised.");
  return await import(cityUrl);
