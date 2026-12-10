@@ -142,7 +142,7 @@ let cash=500,xp=0,level=1,stats={deliveries:0,taxiFares:0,races:0,tokens:0,photo
 let garage={owned:["compact"],selected:"compact",paint:"#087d78",engine:0,handling:0};
 let mission={kind:"",active:false,index:0,startedAt:0,duration:0,targets:[]};
 let cameraYaw=.55,cameraPitch=.42,cameraDistance=15,drag=null,lastFrame=0,runTime=0,worldReady=false,paused=false,streamCheck=0,lastSave=0,lastStep=0,toastTimer=null,audioUnlocked=false,worldDay=12;
-let activeHouse=null,ambientStarted=false,loadedPropCount=0,loadedPedCount=0,loadMessages=[];
+let activeHouse=null,ambientStarted=false,loadedPropCount=0,loadedPedCount=0,loadMessages=[],pedestrianBatchBusy=false,lastPedestrianBatchPosition=null,buildingBuckets=new Map();
 const palette=["#087d78","#b94235","#d2a142","#e7e8df","#335f98","#272d35","#865ab2","#bd7445"];
 function setProgress(value,message){$("loadFill").style.width=Math.max(0,Math.min(100,value))+"%";$("loadMessage").textContent=message||"";}
 function setStatus(cityText,assetText){$("cityStatus").textContent=cityText;$("assetStatus").textContent=assetText;}
@@ -158,14 +158,30 @@ function bytesFromBase64(data){
  for(let i=0;i<binary.length;i++)out[i]=binary.charCodeAt(i);
  return out;
 }
-async function fetchAsset(path){
+const pendingAssetRequests=[];
+let assetFlushScheduled=false;
+function fetchAsset(path){
  path=String(path||"").replace(/^\/+/,"").replace(/^assets\//,"");
  if(assetPromises.has(path))return assetPromises.get(path);
- const promise=callApi("apiGetOriginalAsset",path).then(result=>{
-  if(!result||!result.ok)throw new Error("Original asset response is incomplete: "+path);
-  return{bytes:bytesFromBase64(result.data),mime:result.mimeType||"application/octet-stream",path:path};
- }).catch(error=>{assetPromises.delete(path);throw error;});
+ const promise=new Promise((resolve,reject)=>{
+  pendingAssetRequests.push({path:path,resolve:resolve,reject:reject});
+  if(!assetFlushScheduled){assetFlushScheduled=true;setTimeout(flushAssetRequests,5);}
+ });
  assetPromises.set(path,promise);return promise;
+}
+async function flushAssetRequests(){
+ assetFlushScheduled=false;
+ const batch=pendingAssetRequests.splice(0,12);if(!batch.length)return;
+ try{
+  const result=await callApi("apiGetOriginalAssetBatch",batch.map(x=>x.path));
+  const found=new Map((result.assets||[]).map(asset=>[asset.path,asset]));
+  batch.forEach(request=>{
+   const asset=found.get(request.path);
+   if(!asset||!asset.ok){assetPromises.delete(request.path);request.reject(new Error("Original asset missing: "+request.path));return;}
+   request.resolve({bytes:bytesFromBase64(asset.data),mime:asset.mimeType||"application/octet-stream",path:asset.path});
+  });
+ }catch(error){batch.forEach(request=>{assetPromises.delete(request.path);request.reject(error);});}
+ if(pendingAssetRequests.length&&!assetFlushScheduled){assetFlushScheduled=true;setTimeout(flushAssetRequests,5);}
 }
 function assetPathFromUrl(value){
  try{
@@ -258,12 +274,30 @@ function makeVehicleModel(style,paint){
  return root;
 }
 function cloneModel(root){return root.clone(true);}
+function createBuildingCollisionIndex(buildings){
+ buildingBuckets=new Map();
+ (buildings||[]).forEach(building=>{
+  const minX=building.x-(building.w||0)/2,maxX=building.x+(building.w||0)/2;
+  const minZ=building.z-(building.d||0)/2,maxZ=building.z+(building.d||0)/2;
+  const minI=Math.floor(minX/50),maxI=Math.floor(maxX/50),minJ=Math.floor(minZ/50),maxJ=Math.floor(maxZ/50);
+  for(let i=minI;i<=maxI;i++)for(let j=minJ;j<=maxJ;j++){const key=i+","+j;if(!buildingBuckets.has(key))buildingBuckets.set(key,[]);buildingBuckets.get(key).push(building);}
+ });
+}
+function hitsBuilding(x,z,radius){
+ const i=Math.floor(x/50),j=Math.floor(z/50);
+ for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+  const bucket=buildingBuckets.get((i+dx)+","+(j+dz));if(!bucket)continue;
+  for(const b of bucket)if(Math.abs(x-b.x)<(b.w||0)/2+radius&&Math.abs(z-b.z)<(b.d||0)/2+radius)return true;
+ }
+ return false;
+}
 function groundAt(x,z){
  if(worldData&&typeof worldData.groundHeightAt==="function"){const h=worldData.groundHeightAt(x,z,100);return Number.isFinite(h)?h:0;}
  return 0;
 }
 function isSafeLand(x,z){
  if(worldData&&typeof worldData.isWater==="function"&&worldData.isWater(x,z))return false;
+ if(buildingBuckets.size&&hitsBuilding(x,z,.65))return false;
  return true;
 }
 function randomRoadPoint(center,radius){
@@ -354,7 +388,7 @@ async function loadAvatar(){
  try{
   loader=window.__PS_GLTFLoaderFactory?window.__PS_GLTFLoaderFactory():null;
   if(!loader)throw new Error("Original GLTF loader was not exposed by the city renderer.");
-  const gltf=await loader.loadAsync("/assets/humans/player.glb");
+  const gltf=await loader.loadAsync("/assets/humans/h16_casual_m.glb");
   playerModel=gltf.scene;playerModel.scale.setScalar(1);playerModel.position.copy(player.position);
   playerModel.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
   scene.add(playerModel);return true;
@@ -362,68 +396,68 @@ async function loadAvatar(){
 }
 async function loadAdditionalCityProps(){
  if(!loader)return;
- const props=[
-  {path:"city/models/kenney_tree_palmDetailedTall/tree_palmDetailedTall.glb",count:4,scale:1.0},
-  {path:"city/models/kenney_tree_palmTall/tree_palmTall.glb",count:3,scale:1.0},
-  {path:"city/models/kenney_tree_palmBend/tree_palmBend.glb",count:2,scale:1.0},
-  {path:"city/models/kenney_tree_palmShort/tree_palmShort.glb",count:2,scale:1.0},
-  {path:"city/models/kenney_plant_bushLarge/plant_bushLarge.glb",count:4,scale:1.0},
-  {path:"city/models/kenney_plant_bushDetailed/plant_bushDetailed.glb",count:3,scale:1.0},
-  {path:"city/models/quaternius/bush.glb",count:3,scale:1.0},
-  {path:"city/models/quaternius/bush_flowers.glb",count:2,scale:1.0},
-  {path:"city/models/kenney_detail-parasol-a/detail-parasol-a.glb",count:2,scale:1.0},
-  {path:"city/models/kenney_detail-parasol-b/detail-parasol-b.glb",count:2,scale:1.0},
-  {path:"city/models/kenney_planter/planter.glb",count:3,scale:1.0},
-  {path:"city/models/kenney_dumpster/dumpster.glb",count:2,scale:1.0},
-  {path:"city/models/planter_box/planter_box_01_1k.gltf",count:2,scale:1.0},
-  {path:"city/models/planter_pot_clay/planter_pot_clay_1k.gltf",count:2,scale:1.0},
-  {path:"city/models/potted_succulent/potted_plant_04_1k.gltf",count:3,scale:1.0},
-  {path:"city/models/fern/fern_02_a.gltf",count:3,scale:1.0},
-  {path:"city/models/calathea/calathea_a.gltf",count:2,scale:1.0},
-  {path:"city/models/anthurium/anthurium.gltf",count:2,scale:1.0},
-  {path:"city/models/shrub_02_a/shrub_02_a.gltf",count:2,scale:1.0},
-  {path:"city/models/shrub_02_c/shrub_02_c.gltf",count:2,scale:1.0},
-  {path:"city/models/rooibos_bush/rooibos_bush.gltf",count:2,scale:1.0}
- ];
- let done=0;
- for(const spec of props){
-  try{
-   const asset=await loader.loadAsync("/assets/"+spec.path);
-   const source=asset.scene;source.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
-   for(let i=0;i<spec.count;i++){
-    const point=randomSidewalkPoint(player.position,140+Math.random()*500);
-    const clone=cloneModel(source);clone.scale.setScalar(spec.scale);clone.position.set(point.x,groundAt(point.x,point.z),point.z);clone.rotation.y=Math.random()*Math.PI*2;scene.add(clone);propModels.push(clone);
-   }
-   done++;
-  }catch(error){console.warn("[PORT SOLANA prop]",spec.path,error);}
-  setStatus("ORIGINAL MIAMI","PROPS "+done+"/"+props.length);
+ let manifest=[];
+ try{
+  const response=await window.fetch("/assets/city/models/manifest.json");
+  if(!response.ok)throw new Error("Original city model manifest was not available.");
+  manifest=await response.json();
+ }catch(error){console.warn("[PORT SOLANA prop manifest]",error);}
+ const counts={hydrant:2,bench:3,trash_can:3,planter_box:3,planter_pot_clay:2,potted_succulent:3,shrub_large_a:3,shrub_large_c:3,bush_rooibos:2,fern:3,calathea:2,anthurium:2,palm_tall:3,palm_tall_simple:2,palm_bend:2,palm_short:2,bush_lowpoly:4,bush_lowpoly_large:4,beach_umbrella_a:2,beach_umbrella_b:2,planter_lowpoly:3,dumpster:2};
+ const tasks=(Array.isArray(manifest)?manifest:[]).map(item=>({key:item.key,url:item.url,count:counts[item.key]||1}));
+ tasks.push({key:"quaternius_bush",url:"/assets/city/models/quaternius/bush.glb",count:3});
+ tasks.push({key:"quaternius_flowers",url:"/assets/city/models/quaternius/bush_flowers.glb",count:2});
+ let completed=0;
+ for(let i=0;i<tasks.length;i+=3){
+  const batch=tasks.slice(i,i+3);
+  await Promise.all(batch.map(async spec=>{
+   try{
+    const gltf=await loader.loadAsync(spec.url),source=gltf.scene;
+    source.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+    for(let n=0;n<spec.count;n++){
+     const point=randomSidewalkPoint(player.position,120+Math.random()*620);
+     const clone=cloneModel(source);clone.scale.setScalar(1);clone.position.set(point.x,groundAt(point.x,point.z),point.z);clone.rotation.y=Math.random()*Math.PI*2;scene.add(clone);propModels.push(clone);
+    }
+    completed++;
+   }catch(error){console.warn("[PORT SOLANA original model]",spec.key,error);}
+  }));
+  setStatus("ORIGINAL MIAMI","PROPS "+completed+"/"+tasks.length);
+  setProgress(65+Math.round((i+batch.length)/tasks.length*9),"LOADING ORIGINAL CITY MODELS "+Math.min(i+batch.length,tasks.length)+"/"+tasks.length+"…");
  }
- loadedPropCount=done;
+ loadedPropCount=completed;
 }
 async function loadPedestrianPool(){
- try{
-  const catalog=await callApi("apiListOriginalHumanAssets");pedestrianCatalog=catalog.models||[];
- }catch(error){console.warn("[PORT SOLANA pedestrian catalogue]",error);pedestrianCatalog=[];}
- const chosen=[];
+ try{const catalog=await callApi("apiListOriginalHumanAssets");pedestrianCatalog=catalog.models||[];}
+ catch(error){console.warn("[PORT SOLANA pedestrian catalogue]",error);pedestrianCatalog=[];}
  const preferred=["h16_casual_m.glb","h17_casual_f.glb","h34_business_m.glb","h35_business_f.glb","h00_beach_m.glb","h01_beach_f.glb","h50_port_m.glb","h53_port_f.glb"];
- preferred.forEach(path=>{if(pedestrianCatalog.includes(path))chosen.push(path);});
- for(let i=0;i<pedestrianCatalog.length&&chosen.length<10;i+=Math.max(1,Math.floor(pedestrianCatalog.length/4)))if(!chosen.includes(pedestrianCatalog[i]))chosen.push(pedestrianCatalog[i]);
- for(const path of chosen){
-  try{
-   const gltf=await loader.loadAsync("/assets/humans/"+path);
-   gltf.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
-   pedestrianModels.push({path:path,scene:gltf.scene});
-  }catch(error){console.warn("[PORT SOLANA civilian model]",path,error);}
- }
- loadedPedCount=pedestrianModels.length;
- if(loadedPedCount)spawnPedestrians(16);
+ const chosen=preferred.filter(path=>pedestrianCatalog.includes(path));pedestrianCursor=0;
+ for(const path of chosen){await loadOneCivilianModel(path);const idx=pedestrianCatalog.indexOf(path);if(idx>=pedestrianCursor)pedestrianCursor=idx+1;}
+ if(!pedestrianModels.length&&pedestrianCatalog.length)await loadNextPedestrianBatch(false);
+ loadedPedCount=pedestrianModels.length;if(loadedPedCount)spawnPedestrians(16);
+ lastPedestrianBatchPosition=player.position.clone();
+}
+async function loadOneCivilianModel(path){
+ if(pedestrianModels.some(item=>item.path===path))return;
+ try{const gltf=await loader.loadAsync("/assets/humans/"+path);gltf.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});pedestrianModels.push({path:path,scene:gltf.scene});}
+ catch(error){console.warn("[PORT SOLANA civilian model]",path,error);}
+}
+async function loadNextPedestrianBatch(refresh){
+ if(pedestrianBatchBusy||!pedestrianCatalog.length)return;
+ pedestrianBatchBusy=true;
+ try{
+  if(pedestrianCursor>=pedestrianCatalog.length)pedestrianCursor=0;
+  const batch=pedestrianCatalog.slice(pedestrianCursor,pedestrianCursor+6);pedestrianCursor+=batch.length;
+  for(const path of batch)await loadOneCivilianModel(path);
+  if(pedestrianModels.length>18)pedestrianModels=pedestrianModels.slice(-18);
+  loadedPedCount=pedestrianModels.length;
+  if(refresh){pedestrians.forEach(item=>scene.remove(item.root));pedestrians=[];spawnPedestrians(16);}
+  notify("CIVILIAN MODEL ROTATION · "+Math.min(pedestrianCursor,pedestrianCatalog.length)+"/"+pedestrianCatalog.length);
+ }finally{pedestrianBatchBusy=false;}
 }
 function spawnPedestrians(count){
  for(let i=0;i<count;i++){
-  const source=pedestrianModels.length?pedestrianModels[i%pedestrianModels.length].scene:null;
+  const source=pedestrianModels.length?pedestrianModels[Math.floor(Math.random()*pedestrianModels.length)].scene:null;
   const root=source?cloneModel(source):makeFallbackPerson();
-  const start=randomSidewalkPoint(player.position,180+Math.random()*500);
-  const destination=randomSidewalkPoint(start,90+Math.random()*120);
+  const start=randomSidewalkPoint(player.position,180+Math.random()*500),destination=randomSidewalkPoint(start,90+Math.random()*120);
   root.position.set(start.x,groundAt(start.x,start.z),start.z);root.rotation.y=Math.random()*Math.PI*2;scene.add(root);
   pedestrians.push({root:root,target:destination,speed:.65+Math.random()*.45,phase:Math.random()*6});
  }
@@ -708,6 +742,7 @@ function renderFrame(now){
  if(!paused){
   if(vehicle.active)updateDriving(dt);else updateOnFoot(dt);
   updateActivities(dt);updateTime(dt);syncActivePosition();
+  if(lastPedestrianBatchPosition&&player.position.distanceTo(lastPedestrianBatchPosition)>650){lastPedestrianBatchPosition.copy(player.position);loadNextPedestrianBatch(true).catch(error=>console.warn("[PORT SOLANA pedestrian rotation]",error));}
   for(const updater of config.updaters){try{updater(dt);}catch(error){console.warn("[city update]",error);}}
   updateCamera(dt);
  }
@@ -730,7 +765,7 @@ async function loadOriginalRuntime(){
  let mainSource=src.main.replace(bootstrap,"");
  mainSource=mainSource.replace('import("./city-Cwog6g1X.js")','import(window.__PS_MODULE_URLS.city)');
  mainSource=mainSource.replace(/import\.meta\.url/g,"document.baseURI");
- mainSource+='\nexport{Du as PSWebGLRenderer,Z0 as PSScene,ee as PSPerspectiveCamera,Dn as PSDirectionalLight,Tu as PSAmbientLight,P0 as PSFog,fI as PSColor,q as PSVector3,oC as PSGroup,ag as PSMesh,sg as PSBoxGeometry,Pg as PSSphereGeometry,YI as PSCylinderGeometry,iC as PSPlaneGeometry,jI as PSMeshStandardMaterial,cQ as PSCapsuleGeometry};\n';
+ mainSource+='\nexport{Du as PSWebGLRenderer,Z0 as PSScene,ee as PSPerspectiveCamera,Dn as PSDirectionalLight,Tu as PSAmbientLight,P0 as PSFog,fI as PSColor,q as PSVector3,oC as PSGroup,ag as PSMesh,sg as PSBoxGeometry,Pg as PSSphereGeometry,YI as PSCylinderGeometry,iC as PSPlaneGeometry,jI as PSMeshStandardMaterial,cQ as PSCapsuleGeometry,xC as PSTorusGeometry};\n';
  const mainUrl=URL.createObjectURL(new Blob([mainSource],{type:"text/javascript"}));blobUrls.push(mainUrl);
  let dataSource=src.data.replace('from"./index-D9wqGt8m.js"','from"'+mainUrl+'"').replace(/import\.meta\.url/g,"document.baseURI");
  let devSource=src.devProvider.replace(/import\.meta\.url/g,"document.baseURI");
@@ -775,12 +810,13 @@ async function startGame(){
   const ambient=new THREE.PSAmbientLight(0xd9edff,1.25);scene.add(ambient);
   sunLight=new THREE.PSDirectionalLight(0xffe6c2,2.0);sunLight.position.set(-260,420,120);sunLight.castShadow=true;scene.add(sunLight);
   const fake=createWorldStub();
-  player={position:new THREE.PSVector3(0,0,0),heading:0};
+  player={position:new THREE.PSVector3(3431.92,.15,-111.82),heading:3.1416};
   config={scene:scene,world:fake.world,RAPIER:fake.RAPIER,renderer:renderer,camera:camera,player:player,updaters:[],timeU:{value:0},timeOfDay:12,capabilities:renderer.capabilities};
   setProgress(34,"LOADING ORIGINAL MIAMI MAP DATA…");
   const worldModule=await modules.createMiamiCity(config,{warmup:false,nearR:350,midR:1350,budgetMs:5});
   city=worldModule;worldData=config.miamiData||null;
   if(!worldData)throw new Error("Original Miami data module did not attach its world data.");
+  createBuildingCollisionIndex(worldData.buildings||[]);
   const spawn=city.playerSpawn||worldData.playerSpawn||new THREE.PSVector3(3431.92,.15,-111.82);
   player.position.copy(spawn);player.heading=city.playerSpawnHeading||worldData.playerSpawnHeading||0;
   const save=readSave();if(save&&save.position){player.position.set(Number(save.position.x)||spawn.x,Number(save.position.y)||spawn.y,Number(save.position.z)||spawn.z);player.heading=Number(save.heading)||player.heading;}
