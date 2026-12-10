@@ -2,7 +2,7 @@
  * PORT SOLANA — Apps Script-only web-app entry point and original asset probe.
  * The browser owns all real-time rendering and animation.
  */
-const PS_APP = Object.freeze({ NAME: "PORT SOLANA", VERSION: "0.2.1-asset-probe" });
+const PS_APP = Object.freeze({ NAME: "PORT SOLANA", VERSION: "0.8.0-streamed-city" });
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile("Index")
