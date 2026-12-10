@@ -539,38 +539,12 @@ async function loadAvatar(){
  }
 }
 async function loadAdditionalCityProps(){
- if(!loader)return;
- let manifest=[];
- try{
-  const response=await window.fetch("/assets/city/models/manifest.json");
-  if(!response.ok)throw new Error("Original city model manifest was not available.");
-  manifest=await response.json();
- }catch(error){console.warn("[PORT SOLANA prop manifest]",error);}
- const counts={hydrant:2,hydrant_lo:3,bench:3,trash_can:3,trash_can_lo:4,planter_box:3,planter_pot_clay:2,potted_succulent:3,shrub_large_a:3,shrub_large_c:3,shrub_a_lo:6,bush_rooibos:2,fern:3,calathea:2,anthurium:2,palm_tall:3,palm_tall_simple:2,palm_bend:2,palm_short:2,bush_lowpoly:4,bush_lowpoly_large:4,beach_umbrella_a:2,beach_umbrella_b:2,planter_lowpoly:3,dumpster:2};
- const tasks=(Array.isArray(manifest)?manifest:[]).map(item=>({key:item.key,url:item.url,count:counts[item.key]||1}));
- tasks.push({key:"hydrant_lowpoly",url:"/assets/city/models/hydrant_lo/hydrant_lo.gltf",count:3});
- tasks.push({key:"shrub_lowpoly",url:"/assets/city/models/shrub_a_lo/shrub_a_lo.gltf",count:6});
- tasks.push({key:"trash_can_lowpoly",url:"/assets/city/models/trash_can_lo/trash_can_lo.gltf",count:4});
- tasks.push({key:"quaternius_bush",url:"/assets/city/models/quaternius/bush.glb",count:3});
- tasks.push({key:"quaternius_flowers",url:"/assets/city/models/quaternius/bush_flowers.glb",count:2});
- let completed=0;
- for(let i=0;i<tasks.length;i+=3){
-  const batch=tasks.slice(i,i+3);
-  await Promise.all(batch.map(async spec=>{
-   try{
-    const gltf=await loader.loadAsync(spec.url),source=gltf.scene;
-    source.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
-    for(let n=0;n<spec.count;n++){
-     const point=randomSidewalkPoint(player.position,120+Math.random()*620);
-     const clone=cloneModel(source);clone.scale.setScalar(1);clone.position.set(point.x,groundAt(point.x,point.z),point.z);clone.rotation.y=Math.random()*Math.PI*2;scene.add(clone);propModels.push(clone);
-    }
-    completed++;
-   }catch(error){console.warn("[PORT SOLANA original model]",spec.key,error);}
-  }));
-  setStatus("ORIGINAL MIAMI","PROPS "+completed+"/"+tasks.length);
-  setProgress(65+Math.round((i+batch.length)/tasks.length*9),"LOADING ORIGINAL CITY MODELS "+Math.min(i+batch.length,tasks.length)+"/"+tasks.length+"…");
- }
- loadedPropCount=completed;
+ const loaded=Math.min(27,Number(window.__PS_NATIVE_CITY_MODELS)||0);
+ const names=Array.isArray(window.__PS_NATIVE_CITY_MODEL_KEYS)?window.__PS_NATIVE_CITY_MODEL_KEYS:[];
+ loadedPropCount=loaded;
+ setStatus("ORIGINAL MIAMI READY",loaded+"/27 NATIVE CITY MODELS");
+ setProgress(76,"NATIVE CITY ASSETS "+loaded+"/27 · "+names.length+" ADDITIONAL MODEL SETS ACTIVE");
+ if(loaded<27)console.warn("[PORT SOLANA] Some native city models did not load.",names);
 }
 async function loadPedestrianPool(){
  try{const catalog=await callApi("apiListOriginalHumanAssets");pedestrianCatalog=catalog.models||[];}
@@ -1218,6 +1192,14 @@ async function loadOriginalRuntime(){
  citySource=citySource.replace('new URLSearchParams(location.search).get("plants")==="q"',"true");
  citySource=citySource.replace('const xt=new Ar,bt=async','window.__PS_GLTFLoaderFactory=()=>{const l=new Ar;if(window.__PS_DRACO_CLASS){const d=new window.__PS_DRACO_CLASS;d.setDecoderPath("/assets/humans/draco/");l.setDRACOLoader(d);}return l;};const xt=new Ar;if(window.__PS_DRACO_CLASS){const d=new window.__PS_DRACO_CLASS;d.setDecoderPath("/assets/humans/draco/");xt.setDRACOLoader(d);}const bt=async');
  citySource=citySource.replace(/import\.meta\.url/g,"document.baseURI");
+ if(citySource.split("const Z=[],A=[],W=").length!==2)throw new Error("Original city model loader changed.");
+citySource=citySource.replace("const Z=[],A=[],W=","const extraModelSpecs=[\n [\"hydrantFull\",\"hydrant/fire_hydrant.gltf\",.82],\n [\"trashFull\",\"trash_can_metal/trash_can_metal.gltf\",.92],\n [\"planterBox\",\"planter_box/planter_box_01_1k.gltf\",.72],\n [\"planterPot\",\"planter_pot_clay/planter_pot_clay_1k.gltf\",.62],\n [\"succulent\",\"potted_succulent/potted_plant_04_1k.gltf\",.65],\n [\"shrubLargeA\",\"shrub_02_a/shrub_02_a.gltf\",1.9],\n [\"shrubLargeC\",\"shrub_02_c/shrub_02_c.gltf\",2.25],\n [\"rooibos\",\"rooibos_bush/rooibos_bush.gltf\",.72],\n [\"fern\",\"fern/fern_02_a.gltf\",.68],\n [\"calathea\",\"calathea/calathea_a.gltf\",.68],\n [\"anthurium\",\"anthurium/anthurium.gltf\",.55],\n [\"palmTall\",\"kenney_tree_palmDetailedTall/tree_palmDetailedTall.glb\",7],\n [\"palmSimple\",\"kenney_tree_palmTall/tree_palmTall.glb\",7],\n [\"palmBend\",\"kenney_tree_palmBend/tree_palmBend.glb\",7],\n [\"palmShort\",\"kenney_tree_palmShort/tree_palmShort.glb\",4.8],\n [\"bushDetailed\",\"kenney_plant_bushDetailed/plant_bushDetailed.glb\",1.15],\n [\"bushLarge\",\"kenney_plant_bushLarge/plant_bushLarge.glb\",.95],\n [\"umbrellaA\",\"kenney_detail-parasol-a/detail-parasol-a.glb\",2.65],\n [\"umbrellaB\",\"kenney_detail-parasol-b/detail-parasol-b.glb\",2.65],\n [\"planterLow\",\"kenney_planter/planter.glb\",.85],\n [\"dumpster\",\"kenney_dumpster/dumpster.glb\",1.4],\n [\"shrubLow\",\"shrub_a_lo/shrub_a_lo.gltf\",1.65]\n];\nconst fitNativeModel=(meshes,targetHeight)=>{\n if(!meshes||!meshes.length)return null;\n const bounds=new _r();\n for(const mesh of meshes){mesh.geometry.computeBoundingBox();bounds.union(mesh.geometry.boundingBox);}\n const scale=targetHeight/Math.max(1e-5,bounds.max.y-bounds.min.y);\n for(const mesh of meshes){\n  mesh.geometry.translate(0,-bounds.min.y,0);\n  mesh.geometry.scale(scale,scale,scale);\n  mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();\n }\n return meshes;\n};\nlet extraLoaded=0;\nfor(let i=0;i<extraModelSpecs.length;i+=4){\n const batch=extraModelSpecs.slice(i,i+4);\n const result=await Promise.all(batch.map(async spec=>{\n  const raw=await bt(spec[1]);\n  return [spec[0],fitNativeModel(raw,spec[2])];\n }));\n result.forEach(([key,value])=>{R[key]=value;if(value&&value.length)extraLoaded++;});\n}\nR.hydrant=R.hydrantFull||R.hydrant;\nR.trash=R.trashFull||R.trash;\nR.quaterniusBush=R.bush;\nR.quaterniusFlowers=R.flowerBush;\nR.palms=[R.palmTall,R.palmSimple,R.palmBend,R.palmShort].filter(Boolean);\nR.shrubVariants=[R.shrubLargeA,R.shrubLargeC,R.rooibos,R.fern,R.calathea,R.anthurium,R.bushDetailed,R.bushLarge,R.shrubLow,R.quaterniusBush].filter(Boolean);\nR.flowerVariants=[R.quaterniusFlowers,R.succulent,R.anthurium,R.calathea,R.fern,R.planterPot,R.planterLow,R.planterBox].filter(Boolean);\nR.umbrellas=[R.umbrellaA,R.umbrellaB].filter(Boolean);\nwindow.__PS_NATIVE_CITY_MODELS=5+extraLoaded;\nwindow.__PS_NATIVE_CITY_MODEL_KEYS=extraModelSpecs.filter(spec=>R[spec[0]]&&R[spec[0]].length).map(spec=>spec[0]);const Z=[],A=[],W=");
+if(citySource.split("if(G0(a),D.bush){for(const r of D.bush)Vt(n,r.geometry,r.material,a.blob,{colors:!0,cast:!0});for(const r of D.flowerBush||D.bush)Vt(n,r.geometry,r.material,a.flower,{colors:!0,cast:!0});b.leaf&&Vt(n,pt,b.oats||b.leaf,a.oats,{colors:!1})}else b.leaf?(Vt(n,he,b.leaf,a.blob,{colors:!0,cast:!0,depth:b.leafDepth}),Vt(n,Pe,b.leaf,a.flower,{colors:!0,cast:!0,depth:b.leafDepth}),Vt(n,pt,b.oats||b.leaf,a.oats,{colors:!1})):Vt(n,Rt,ne,a.blob.concat(a.flower),{colors:!0});").length!==2)throw new Error("Original foliage instancing code changed.");
+citySource=citySource.replace("if(G0(a),D.bush){for(const r of D.bush)Vt(n,r.geometry,r.material,a.blob,{colors:!0,cast:!0});for(const r of D.flowerBush||D.bush)Vt(n,r.geometry,r.material,a.flower,{colors:!0,cast:!0});b.leaf&&Vt(n,pt,b.oats||b.leaf,a.oats,{colors:!1})}else b.leaf?(Vt(n,he,b.leaf,a.blob,{colors:!0,cast:!0,depth:b.leafDepth}),Vt(n,Pe,b.leaf,a.flower,{colors:!0,cast:!0,depth:b.leafDepth}),Vt(n,pt,b.oats||b.leaf,a.oats,{colors:!1})):Vt(n,Rt,ne,a.blob.concat(a.flower),{colors:!0});","if(G0(a),D.shrubVariants&&D.shrubVariants.length){\n D.shrubVariants.forEach((model,index)=>{const placements=a.blob.filter((_,i)=>i%D.shrubVariants.length===index);for(const mesh of model)Vt(n,mesh.geometry,mesh.material,placements,{colors:!0,cast:!0})});\n const flowers=D.flowerVariants&&D.flowerVariants.length?D.flowerVariants:(D.flowerBush?[D.flowerBush]:[]);\n flowers.forEach((model,index)=>{const placements=a.flower.filter((_,i)=>i%flowers.length===index);for(const mesh of model)Vt(n,mesh.geometry,mesh.material,placements,{colors:!0,cast:!0})});\n b.leaf&&Vt(n,pt,b.oats||b.leaf,a.oats,{colors:!1})\n}else if(D.bush){for(const r of D.bush)Vt(n,r.geometry,r.material,a.blob,{colors:!0,cast:!0});for(const r of D.flowerBush||D.bush)Vt(n,r.geometry,r.material,a.flower,{colors:!0,cast:!0});b.leaf&&Vt(n,pt,b.oats||b.leaf,a.oats,{colors:!1})}else b.leaf?(Vt(n,he,b.leaf,a.blob,{colors:!0,cast:!0,depth:b.leafDepth}),Vt(n,Pe,b.leaf,a.flower,{colors:!0,cast:!0,depth:b.leafDepth}),Vt(n,pt,b.oats||b.leaf,a.oats,{colors:!1})):Vt(n,Rt,ne,a.blob.concat(a.flower),{colors:!0});");
+if(citySource.split("Vt(n,Ue,Zn,a.umbrella,{colors:!0})").length!==2)throw new Error("Original umbrella instancing code changed.");
+citySource=citySource.replace("Vt(n,Ue,Zn,a.umbrella,{colors:!0})","D.umbrellas&&D.umbrellas.length?D.umbrellas.forEach((model,index)=>{const placements=a.umbrella.filter((_,i)=>i%D.umbrellas.length===index);for(const mesh of model)Vt(n,mesh.geometry,mesh.material,placements,{colors:!0,cast:!0})}):Vt(n,Ue,Zn,a.umbrella,{colors:!0})");
+if(citySource.split("p.forEach((r,f)=>{if(!r.length)return;const o=tt[f];Vt(n,o.trunk,b.trunk,r,{cast:!0,depth:b.trunkDepth}),Vt(n,o.fronds,b.frond,r,{cast:!0,depth:b.frondDepth})})").length!==2)throw new Error("Original palm instancing code changed.");
+citySource=citySource.replace("p.forEach((r,f)=>{if(!r.length)return;const o=tt[f];Vt(n,o.trunk,b.trunk,r,{cast:!0,depth:b.trunkDepth}),Vt(n,o.fronds,b.frond,r,{cast:!0,depth:b.frondDepth})})","D.palms&&D.palms.length?D.palms.forEach((model,index)=>{const placements=a.palm.filter((_,i)=>i%D.palms.length===index);for(const mesh of model)Vt(n,mesh.geometry,mesh.material,placements,{cast:!0,colors:!0})}):p.forEach((r,f)=>{if(!r.length)return;const o=tt[f];Vt(n,o.trunk,b.trunk,r,{cast:!0,depth:b.trunkDepth}),Vt(n,o.fronds,b.frond,r,{cast:!0,depth:b.frondDepth})})");
  const cityUrl=URL.createObjectURL(new Blob([citySource],{type:"text/javascript"}));blobUrls.push(cityUrl);window.__PS_MODULE_URLS.city=cityUrl;
  const originalStyle=document.createElement("style");originalStyle.id="originalCityStyle";originalStyle.textContent=src.css;document.head.appendChild(originalStyle);
  setProgress(24,"STARTING SAFE ORIGINAL CITY RENDERER…");
