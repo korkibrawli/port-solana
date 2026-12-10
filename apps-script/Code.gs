@@ -1105,6 +1105,160 @@ function apiGetMiamiModelInventory() {
   };
 }
 
+
+/**
+ * Sends selected original GLB models and their external image dependencies.
+ * Only exact paths from the generated asset index are accepted. The endpoint
+ * never exposes Drive IDs and never sends the full asset library by default.
+ */
+function apiGetMiamiModelAssets(modelPaths) {
+  const requested = Array.isArray(modelPaths) ? modelPaths : [modelPaths];
+  if (!requested.length || requested.length > 12) {
+    throw new Error("Request between 1 and 12 model paths.");
+  }
+
+  const root = DriveApp.getFolderById(PS_EXTRACTED_ASSET_FOLDER_ID);
+  const indexFiles = root.getFilesByName("PORT_SOLANA_ASSET_INDEX.json");
+  if (!indexFiles.hasNext()) throw new Error("Asset index not found. Run buildExtractedAssetIndex first.");
+  const index = JSON.parse(indexFiles.next().getBlob().getDataAsString("UTF-8"));
+  const byPath = Object.create(null);
+  index.files.forEach(function(item) { byPath[item.path] = item; });
+
+  const output = [];
+  const includedDependencies = Object.create(null);
+  const missingDependencies = [];
+  let totalBytes = 0;
+  const maxTotalBytes = 5 * 1024 * 1024;
+  const seen = Object.create(null);
+
+  function u32(bytes, offset) {
+    return ((bytes[offset] & 255) |
+      ((bytes[offset + 1] & 255) << 8) |
+      ((bytes[offset + 2] & 255) << 16) |
+      ((bytes[offset + 3] & 255) << 24)) >>> 0;
+  }
+
+  function readGlbJson(bytes) {
+    if (bytes.length < 20) return null;
+    const magic = String.fromCharCode(bytes[0] & 255, bytes[1] & 255, bytes[2] & 255, bytes[3] & 255);
+    if (magic !== "glTF" || u32(bytes, 4) !== 2) return null;
+    const chunkLength = u32(bytes, 12);
+    const chunkType = u32(bytes, 16);
+    if (chunkType !== 0x4E4F534A || chunkLength <= 0 || chunkLength > bytes.length - 20) return null;
+    try {
+      const jsonText = Utilities.newBlob(bytes.slice(20, 20 + chunkLength))
+        .getDataAsString("UTF-8").replace(/\u0000+$/g, "").trim();
+      return JSON.parse(jsonText);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function includeFile(record, kind) {
+    if (includedDependencies[record.path]) return includedDependencies[record.path];
+    if (totalBytes + record.bytes > maxTotalBytes) {
+      throw new Error("Selected models and textures exceed the 5 MB response safety limit.");
+    }
+    const blob = DriveApp.getFileById(record.id).getBlob();
+    const bytes = blob.getBytes();
+    totalBytes += bytes.length;
+    const mimeType = record.mimeType || blob.getContentType() || "application/octet-stream";
+    const entry = {
+      path: record.path,
+      kind: kind,
+      mimeType: mimeType,
+      byteLength: bytes.length,
+      encoding: "base64",
+      data: Utilities.base64Encode(bytes)
+    };
+    includedDependencies[record.path] = entry;
+    return entry;
+  }
+
+  requested.forEach(function(rawPath) {
+    const modelPath = String(rawPath || "");
+    if (seen[modelPath]) return;
+    seen[modelPath] = true;
+    if (!/^city\/models\/[A-Za-z0-9_.\/-]+\.glb$/i.test(modelPath) ||
+        modelPath.split("/").some(function(part) { return part === ".."; })) {
+      throw new Error("Rejected model path: " + modelPath);
+    }
+
+    const modelRecord = byPath[modelPath];
+    if (!modelRecord) throw new Error("Model is not in the original asset index: " + modelPath);
+    const model = includeFile(modelRecord, "model");
+    const modelBytes = Utilities.base64Decode(model.data);
+    const document = readGlbJson(modelBytes);
+    if (!document) throw new Error("The indexed GLB could not be parsed: " + modelPath);
+
+    const textures = [];
+    (document.images || []).forEach(function(image) {
+      if (!image.uri || /^data:/i.test(image.uri)) return;
+      const dependencyPath = resolveAssetPath_(modelPath, image.uri);
+      const dependencyRecord = dependencyPath ? byPath[dependencyPath] : null;
+      if (!dependencyRecord) {
+        missingDependencies.push({ model: modelPath, uri: image.uri, resolvedPath: dependencyPath });
+        return;
+      }
+      const texture = includeFile(dependencyRecord, "texture");
+      if (textures.every(function(existing) { return existing.path !== texture.path; })) {
+        textures.push(texture);
+      }
+    });
+
+    const externalBuffers = (document.buffers || []).filter(function(buffer) {
+      return !!buffer.uri && !/^data:/i.test(buffer.uri);
+    });
+    if (externalBuffers.length) {
+      throw new Error("This GLB references an external binary buffer and is not ready for direct loading: " + modelPath);
+    }
+
+    output.push({
+      path: modelPath,
+      name: modelRecord.name,
+      mimeType: modelRecord.mimeType || "model/gltf-binary",
+      byteLength: model.byteLength,
+      encoding: "base64",
+      data: model.data,
+      textures: textures
+    });
+  });
+
+  return {
+    ok: true,
+    modelCount: output.length,
+    totalBytes: totalBytes,
+    totalMegabytes: Math.round(totalBytes / 1048576 * 1000) / 1000,
+    missingDependencies: missingDependencies,
+    models: output
+  };
+}
+
+/** Small delivery check: one self-contained plant and one palm model. */
+function testMiamiModelAssetDelivery() {
+  const result = apiGetMiamiModelAssets([
+    "city/models/kenney_plant_bushLarge/plant_bushLarge.glb",
+    "city/models/kenney_tree_palmDetailedTall/tree_palmDetailedTall.glb"
+  ]);
+  const summary = {
+    ok: result.ok,
+    modelCount: result.modelCount,
+    totalKilobytes: Math.round(result.totalBytes / 1024 * 10) / 10,
+    models: result.models.map(function(model) {
+      return {
+        path: model.path,
+        kilobytes: Math.round(model.byteLength / 1024 * 10) / 10,
+        textures: model.textures.map(function(texture) {
+          return { path: texture.path, kilobytes: Math.round(texture.byteLength / 1024 * 10) / 10 };
+        })
+      };
+    }),
+    missingDependencies: result.missingDependencies
+  };
+  Logger.log(JSON.stringify(summary, null, 2));
+  return summary;
+}
+
 /** Run from Apps Script to see which original models are ready for direct loading. */
 function testMiamiModelInventory() {
   const result = apiGetMiamiModelInventory();
