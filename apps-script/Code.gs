@@ -1234,6 +1234,181 @@ function apiGetMiamiModelAssets(modelPaths) {
   };
 }
 
+
+/**
+ * Returns a bounded 3x3 neighborhood of original Miami tiles.
+ * The road graph and manifest are read once per request, not once per tile.
+ * Coordinates remain in the same original world coordinate system.
+ */
+function apiGetMiamiWorldWindow(centerKey, radius) {
+  const key = String(centerKey || "17_-1");
+  const parts = key.split("_");
+  if (parts.length !== 2 || !/^-?\d+$/.test(parts[0]) || !/^-?\d+$/.test(parts[1])) {
+    throw new Error("Invalid center tile. Use a coordinate pair such as 17_-1.");
+  }
+  const centerI = Number(parts[0]);
+  const centerJ = Number(parts[1]);
+  const r = Math.max(0, Math.min(1, Math.floor(Number(radius) || 1)));
+
+  const root = DriveApp.getFolderById(PS_EXTRACTED_ASSET_FOLDER_ID);
+  const indexFiles = root.getFilesByName("PORT_SOLANA_ASSET_INDEX.json");
+  if (!indexFiles.hasNext()) throw new Error("Asset index not found. Build it first.");
+  const index = JSON.parse(indexFiles.next().getBlob().getDataAsString("UTF-8"));
+  const byPath = Object.create(null);
+  index.files.forEach(function(item) { byPath[item.path] = item; });
+
+  function record(path) {
+    const item = byPath[path];
+    if (!item) return null;
+    return item;
+  }
+  const manifestRecord = record("miami/manifest.json");
+  const graphRecord = record("miami/roadgraph.json");
+  const centerRecord = record("miami/tiles/" + key + ".json");
+  if (!manifestRecord || !graphRecord || !centerRecord) {
+    throw new Error("The requested Miami tile or required map data is missing: " + key);
+  }
+
+  const manifest = JSON.parse(DriveApp.getFileById(manifestRecord.id).getBlob().getDataAsString("UTF-8"));
+  const graph = JSON.parse(DriveApp.getFileById(graphRecord.id).getBlob().getDataAsString("UTF-8"));
+  const centerTile = JSON.parse(DriveApp.getFileById(centerRecord.id).getBlob().getDataAsString("UTF-8"));
+  const scale = 1 / (manifest.q || 10);
+  const heightScale = 1 / (graph.yq || 100);
+  const tileSize = Number(manifest.tileSize) || 200;
+  const x0 = Number(centerTile.x0) - r * tileSize;
+  const z0 = Number(centerTile.z0) - r * tileSize;
+
+  const features = {
+    buildings: [], land: [], sidewalks: [], landcover: [],
+    footways: [], roads: [], props: []
+  };
+  const counts = {
+    buildings: 0, land: 0, sidewalks: 0, landcover: 0,
+    footways: 0, roads: 0, props: 0, loadedTiles: 0
+  };
+  const seenRoads = Object.create(null);
+  const propNames = manifest.props || [];
+
+  function selectPolygons(list, fields) {
+    return (Array.isArray(list) ? list : []).map(function(item) {
+      const out = {};
+      fields.forEach(function(field) {
+        if (item && item[field] !== undefined) out[field] = item[field];
+      });
+      return out;
+    });
+  }
+
+  for (let i = centerI - r; i <= centerI + r; i++) {
+    for (let j = centerJ - r; j <= centerJ + r; j++) {
+      const tileKey = i + "_" + j;
+      const tileRecord = record("miami/tiles/" + tileKey + ".json");
+      if (!tileRecord) continue;
+      const tile = tileKey === key
+        ? centerTile
+        : JSON.parse(DriveApp.getFileById(tileRecord.id).getBlob().getDataAsString("UTF-8"));
+      counts.loadedTiles++;
+
+      const buildings = selectPolygons(tile.b, ["p", "id", "h", "mh", "t", "st", "zn", "col", "rcol", "rs"]);
+      const land = selectPolygons(tile.ld, ["p", "ho"]);
+      const sidewalks = selectPolygons(tile.sw, ["p", "ho"]);
+      const landcover = selectPolygons(tile.lu, ["p", "ho", "c", "s"]);
+      const footways = selectPolygons(tile.fw, ["p", "k", "w", "s", "br"]);
+      Array.prototype.push.apply(features.buildings, buildings);
+      Array.prototype.push.apply(features.land, land);
+      Array.prototype.push.apply(features.sidewalks, sidewalks);
+      Array.prototype.push.apply(features.landcover, landcover);
+      Array.prototype.push.apply(features.footways, footways);
+      counts.buildings += buildings.length;
+      counts.land += land.length;
+      counts.sidewalks += sidewalks.length;
+      counts.landcover += landcover.length;
+      counts.footways += footways.length;
+
+      const edgeIds = Array.from(new Set([].concat(tile.r || [], tile.rt || [])));
+      edgeIds.forEach(function(id) {
+        const roadKey = String(id);
+        if (seenRoads[roadKey]) return;
+        const edge = graph.edges && graph.edges[id];
+        if (!edge || !Array.isArray(edge.p) || edge.p.length < 4) return;
+        const points = [];
+        const elevations = Array.isArray(edge.y) ? edge.y : null;
+        for (let p = 0, q = 0; p + 1 < edge.p.length; p += 2, q++) {
+          points.push([
+            edge.p[p] * scale,
+            edge.p[p + 1] * scale,
+            elevations && elevations[q] !== undefined ? elevations[q] * heightScale : 0
+          ]);
+        }
+        features.roads.push({
+          id: id,
+          points: points,
+          width: Math.max(1.5, Number(edge.w) || 5),
+          kind: graph.kinds && graph.kinds[edge.k] ? graph.kinds[edge.k] : "road",
+          name: edge.n >= 0 && graph.names ? (graph.names[edge.n] || "") : "",
+          lanesForward: Number(edge.lf) || 0,
+          lanesBackward: Number(edge.lb) || 0,
+          oneWay: !!edge.o,
+          bridge: !!edge.br,
+          layer: Number(edge.l) || 0,
+          sidewalk: Number(edge.sw) || 0
+        });
+        seenRoads[roadKey] = true;
+      });
+
+      const rawProps = tile.pp || [];
+      for (let p = 0; p + 2 < rawProps.length; p += 3) {
+        features.props.push({
+          type: propNames[rawProps[p]] || "unknown",
+          x: rawProps[p + 1] * scale,
+          z: rawProps[p + 2] * scale
+        });
+      }
+      counts.props += Math.floor(rawProps.length / 3);
+    }
+  }
+  counts.roads = features.roads.length;
+
+  return {
+    ok: true,
+    tile: {
+      key: key,
+      centerKey: key,
+      centerI: centerI,
+      centerJ: centerJ,
+      path: centerRecord.path,
+      bytes: centerRecord.bytes,
+      x0: x0,
+      z0: z0,
+      tileSize: tileSize * (r * 2 + 1),
+      sourceTileSize: tileSize,
+      geometryScale: scale,
+      windowRadius: r
+    },
+    playerSpawn: manifest.playerSpawn,
+    playerSpawnHeading: manifest.playerSpawnHeading,
+    attribution: manifest.attribution || "© OpenStreetMap contributors (ODbL)",
+    features: features,
+    counts: counts
+  };
+}
+
+/** Small bounded smoke test for the 3x3 Miami tile window. */
+function testMiamiWorldWindow() {
+  const result = apiGetMiamiWorldWindow("17_-1", 1);
+  const summary = {
+    ok: result.ok,
+    center: result.tile.centerKey,
+    windowTiles: result.counts.loadedTiles,
+    windowSize: result.tile.tileSize,
+    counts: result.counts,
+    responseCharacters: JSON.stringify(result).length,
+    attribution: result.attribution
+  };
+  Logger.log(JSON.stringify(summary, null, 2));
+  return summary;
+}
+
 /** Small delivery check: one self-contained plant and one palm model. */
 function testMiamiModelAssetDelivery() {
   const result = apiGetMiamiModelAssets([
