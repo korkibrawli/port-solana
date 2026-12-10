@@ -223,6 +223,85 @@ window.fetch=async function(input,init){
  }
  return nativeFetch(input,init);
 };
+
+/*
+ * Three.js FileLoader, GLTFLoader and DRACOLoader use XMLHttpRequest rather
+ * than window.fetch. Route every /assets/* XHR through the same Apps Script
+ * asset bridge; leave all non-game requests on the browser's native XHR.
+ */
+const nativeXHROpen=XMLHttpRequest.prototype.open;
+const nativeXHRSend=XMLHttpRequest.prototype.send;
+const nativeXHRAbort=XMLHttpRequest.prototype.abort;
+XMLHttpRequest.prototype.open=function(method,url,async,user,password){
+ this.__psAssetPath=assetPathFromUrl(url);
+ this.__psAssetAborted=false;
+ return nativeXHROpen.call(this,method,url,async!==false,user,password);
+};
+XMLHttpRequest.prototype.send=function(body){
+ const path=this.__psAssetPath;
+ if(!path)return nativeXHRSend.call(this,body);
+ const xhr=this;
+ if(xhr.__psAssetAborted)return;
+ if(xhr.__psSyncAssetRequest){
+  throw new Error("Synchronous original asset requests are not supported by the Apps Script bridge.");
+ }
+ fetchAsset(path).then(asset=>{
+  if(xhr.__psAssetAborted)return;
+  const type=String(xhr.responseType||"").toLowerCase();
+  const buffer=asset.bytes.buffer.slice(asset.bytes.byteOffset,asset.bytes.byteOffset+asset.bytes.byteLength);
+  let response=buffer;
+  if(type==="text"||type==="")response=new TextDecoder("utf-8").decode(asset.bytes);
+  else if(type==="json")response=JSON.parse(new TextDecoder("utf-8").decode(asset.bytes));
+  else if(type==="blob")response=new Blob([asset.bytes],{type:asset.mime});
+  else if(type==="document")response=new DOMParser().parseFromString(new TextDecoder("utf-8").decode(asset.bytes),"application/xml");
+  Object.defineProperties(xhr,{
+   readyState:{configurable:true,value:4},
+   status:{configurable:true,value:200},
+   statusText:{configurable:true,value:"OK"},
+   responseURL:{configurable:true,value:String(path)},
+   response:{configurable:true,value:response},
+   responseText:{configurable:true,value:(type===""||type==="text")?String(response):undefined}
+  });
+  xhr.getResponseHeader=function(name){
+   return String(name||"").toLowerCase()==="content-type"?asset.mime:
+    String(name||"").toLowerCase()==="content-length"?String(asset.byteLength):null;
+  };
+  xhr.getAllResponseHeaders=function(){
+   return "content-type: "+asset.mime+"\r\ncontent-length: "+asset.byteLength+"\r\n";
+  };
+  xhr.dispatchEvent(new Event("readystatechange"));
+  try{xhr.dispatchEvent(new ProgressEvent("progress",{lengthComputable:true,loaded:asset.byteLength,total:asset.byteLength}));}catch(error){}
+  xhr.dispatchEvent(new Event("load"));
+  xhr.dispatchEvent(new Event("loadend"));
+ }).catch(error=>{
+  if(xhr.__psAssetAborted)return;
+  Object.defineProperties(xhr,{
+   readyState:{configurable:true,value:4},
+   status:{configurable:true,value:404},
+   statusText:{configurable:true,value:"Asset Not Found"},
+   responseURL:{configurable:true,value:String(path)},
+   response:{configurable:true,value:null},
+   responseText:{configurable:true,value:""}
+  });
+  xhr.getResponseHeader=function(){return null;};
+  xhr.getAllResponseHeaders=function(){return"";};
+  xhr.dispatchEvent(new Event("readystatechange"));
+  xhr.dispatchEvent(new Event("error"));
+  xhr.dispatchEvent(new Event("loadend"));
+  console.warn("[PORT SOLANA XHR asset]",path,error);
+ });
+};
+XMLHttpRequest.prototype.abort=function(){
+ if(this.__psAssetPath){
+  this.__psAssetAborted=true;
+  try{Object.defineProperty(this,"readyState",{configurable:true,value:0});}catch(error){}
+  this.dispatchEvent(new Event("abort"));
+  this.dispatchEvent(new Event("loadend"));
+  return;
+ }
+ return nativeXHRAbort.call(this);
+};
+
 const imageSrcDescriptor=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,"src");
 if(imageSrcDescriptor&&imageSrcDescriptor.set){
  Object.defineProperty(HTMLImageElement.prototype,"src",{
