@@ -45,6 +45,7 @@ canvas.mini{width:100%;height:100%;display:block;border-radius:8px;cursor:defaul
 .key{display:inline-flex;align-items:center;gap:6px}
 .swatch{width:9px;height:9px;border-radius:3px;display:inline-block}
 .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:17px}
+.menu-overlay{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:18px;background:#041014d9;backdrop-filter:blur(8px)}.menu-overlay.show{display:flex}.menu-card{width:min(560px,100%);max-height:min(82vh,760px);overflow:auto;border:1px solid #698c85;background:linear-gradient(145deg,#142a30,#0b171c);border-radius:18px;padding:22px;box-shadow:0 24px 80px #000b}.menu-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.menu-head h2{margin:0;font-size:21px;letter-spacing:.05em}.menu-close{background:#263d42;color:#eaf5ef;border:1px solid #496268}.menu-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.menu-option{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:78px;padding:13px;background:#1c3439;border:1px solid #3b595b;border-radius:11px;color:#edf5f1;text-align:left;letter-spacing:0}.menu-option strong{font-size:12px}.menu-option span{font-size:10px;color:#a8bfba;font-weight:600;line-height:1.45}.menu-option:disabled{opacity:.5}.menu-section{margin:16px 0 8px;color:#91cdb7;font-size:10px;letter-spacing:.18em;font-weight:900}.paint-row{display:flex;gap:10px;flex-wrap:wrap}.paint-dot{width:34px;height:34px;min-width:34px;padding:0;border-radius:50%;border:2px solid #d9eee5}.menu-foot{display:flex;justify-content:flex-end;margin-top:18px}.touch-pad{display:none;position:absolute;right:14px;bottom:14px;z-index:5;grid-template-columns:repeat(3,42px);grid-template-rows:repeat(2,42px);gap:4px;touch-action:none}.touch-pad button{padding:0;background:#091b20d9;color:#e4f1ed;border:1px solid #9ab5a777;font-size:13px;touch-action:none}.touch-pad button[data-key="z"]{grid-column:2;grid-row:1}.touch-pad button[data-key="q"]{grid-column:1;grid-row:2}.touch-pad button[data-key="s"]{grid-column:2;grid-row:2}.touch-pad button[data-key="d"]{grid-column:3;grid-row:2}
 button{border:0;border-radius:9px;background:#8ce1c1;color:#08201a;padding:12px 10px;font-weight:900;font-size:10px;letter-spacing:.1em;cursor:pointer}
 button.secondary{background:#23383d;color:#deebe6;border:1px solid #41595b}
 button:disabled{opacity:.55;cursor:wait}
@@ -67,7 +68,7 @@ button:disabled{opacity:.55;cursor:wait}
       <div class="mini-wrap"><canvas id="minimap" class="mini" width="220" height="220" aria-label="Mini map"></canvas></div>
       <canvas id="world" aria-label="Interactive 3D view of original Miami map geometry"></canvas>
       <div class="pause-overlay" id="pauseOverlay"><div class="pause-card"><strong>PAUSED</strong><span>Press P or ESC to return to PORT SOLANA</span></div></div>
-      <div class="controls"><span class="hint">ZQSD · MOVE / DRIVE</span><span class="hint">E · ENTER / INTERACT</span><span class="hint">SHIFT · RUN</span><span class="hint">P · PAUSE</span></div>
+      <div class="controls"><span class="hint">ZQSD · MOVE / DRIVE</span><span class="hint">E · ENTER / INTERACT</span><span class="hint">G · GARAGE</span><span class="hint">J · JOBS</span><span class="hint">P · PAUSE</span></div>
     </section>
     <aside class="panel" aria-live="polite">
       <h2>World chunk</h2>
@@ -95,14 +96,14 @@ button:disabled{opacity:.55;cursor:wait}
         <span class="key"><i class="swatch" style="background:#313b40"></i>Roads</span>
       </div>
       <div class="actions">
-        <button id="reload">RELOAD CHUNK</button>
-        <button class="secondary" id="reset">RESET CAMERA</button>
-      </div>
+      <div class="actions"><button id="openJobs">CITY JOBS</button><button class="secondary" id="openGarage">GARAGE</button><button class="secondary" id="saveGame">SAVE GAME</button><button class="secondary" id="reload">RELOAD AREA</button><button class="secondary" id="reset">RESET CAMERA</button></div>
       <p class="note" id="detail">Loading the original Miami world chunk from Drive…</p>
-      <p class="note">French AZERTY: Z forward, Q left, S back, D right. On foot, hold Shift to run. In the car, Z accelerates, S reverses/brakes, Q/D steer, Space handbrake. E enters or exits the car and accepts courier jobs. P pauses.</p>
+      <p class="note">AZERTY ZQSD / arrow keys: move and drive. E interacts. G opens the garage; J opens city jobs. Shift runs; Space is the handbrake. Progress auto-saves on this device.</p>
       <p class="footer" id="credit">Original map data attribution will appear here.</p>
     </aside>
   </div>
+  <div class="menu-overlay" id="menuOverlay" role="dialog" aria-modal="true" aria-labelledby="menuTitle"><div class="menu-card"><div class="menu-head"><h2 id="menuTitle">CITY MENU</h2><button class="menu-close" id="closeMenu">CLOSE</button></div><div id="menuBody"></div><div class="menu-foot"><button class="secondary" id="closeMenuBottom">BACK TO CITY</button></div></div></div>
+  <div class="touch-pad" id="touchPad"><button data-key="z">▲</button><button data-key="q">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div>
 </main>
 <script>
 (function(){
@@ -114,6 +115,10 @@ var vehicle={x:0,z:0,heading:0,speed:0,active:false,exists:false};
 var keys=Object.create(null),worldSize=600,lastFrame=0,lastHudUpdate=0,lastMiniUpdate=0;
 var cachedModelAssets=null,streamInFlight=false,lastStreamCheck=0,loadedCenterKey=null;
 var cash=500,missionTargets=[],missionIndex=0,missionState="available",collectibles=[],paused=false;
+var missionKind="courier",missionStartedAt=0,missionDuration=0,lastLocalSave=0;
+var garage={owned:["compact"],selected:"compact",paint:"#087d78",engine:0,handling:0};
+var gameStats={xp:0,level:1,jobsCompleted:0,tokens:0,totalDeliveries:0};
+var LOCAL_SAVE_KEY="PORT_SOLANA_SAVE_V1";
 var $=function(id){return document.getElementById(id)};
 var yaw=.72,pitch=.48,distance=22,target=[100,0,100],drag=null,loopStarted=false;
 var fogColor=[.075,.13,.15];
@@ -744,12 +749,14 @@ function addCarWheel(P,N,C,cx,cy,cz,radius,width){
 }
 function makeVehicleVertices(){
   var P=[],N=[],C=[];
-  // A compact teal city sedan, assembled as a lightweight local mesh.
-  addPlayerBox(P,N,C,0,.62,0,1.92,.62,4.25,[.035,.38,.36]);
-  addPlayerBox(P,N,C,0,.96,-.22,1.72,.18,2.7,[.055,.46,.43]);
-  addPlayerBox(P,N,C,0,1.24,.12,1.54,.72,2.0,[.075,.30,.31]);
-  // Roof.
-  addPlayerBox(P,N,C,0,1.63,.12,1.48,.10,1.78,[.12,.51,.48]);
+  // Garage-selected vehicle style and paint; all visuals remain local to the game.
+  var paint=color(garage.paint),sport=garage.selected==="sport",suv=garage.selected==="suv",van=garage.selected==="van";
+  var body=paint,trim=shade(paint,.72),glass=[.12,.25,.28];
+  var cabinY=suv||van?1.42:1.24,roofY=suv||van?1.92:1.63;
+  addPlayerBox(P,N,C,0,.62,0,1.92,.62,4.25,body);
+  addPlayerBox(P,N,C,0,.96,-.22,1.72,.18,2.7,trim);
+  addPlayerBox(P,N,C,0,cabinY,.12,1.54,suv||van?.92:.72,2.0,shade(body,.86));
+  addPlayerBox(P,N,C,0,roofY,.12,suv||van?1.54:1.48,.10,suv||van?2.05:sport?1.62:1.78,shade(body,.64));
   // Side windows.
   [-1,1].forEach(function(side){
     var x=side*.78;
@@ -773,10 +780,11 @@ function makeVehicleVertices(){
   })});
   // World transform: local -Z points toward the front of the car.
   var c=Math.cos(vehicle.heading),s=Math.sin(vehicle.heading),packed=new Float32Array(P.length/3*9);
+  var styleX=suv?1.13:van?1.08:sport?.96:1,styleZ=suv?1.13:van?1.22:sport?1.12:1;
   for(var i=0,v=0;i<P.length;i+=3,v+=9){
-    var lx=P[i],ly=P[i+1],lz=P[i+2];
+    var lx=P[i]*styleX,ly=P[i+1],lz=P[i+2]*styleZ;
     packed[v]=vehicle.x+lx*c+lz*s;packed[v+1]=ly;packed[v+2]=vehicle.z-lx*s+lz*c;
-    var nx=N[i],ny=N[i+1],nz=N[i+2];
+    var nx=N[i]/styleX,ny=N[i+1],nz=N[i+2]/styleZ;
     packed[v+3]=nx*c+nz*s;packed[v+4]=ny;packed[v+5]=-nx*s+nz*c;
     packed[v+6]=C[i];packed[v+7]=C[i+1];packed[v+8]=C[i+2];
   }
@@ -784,34 +792,65 @@ function makeVehicleVertices(){
 }
 function updateGameplayHud(){
   $("cashValue").textContent="$"+cash.toLocaleString();
-  if(missionState==="available")$("missionValue").textContent="Courier job · press E";
-  else if(missionState==="active")$("missionValue").textContent="Delivery "+(missionIndex+1)+"/"+missionTargets.length;
-  else $("missionValue").textContent="Job complete · press E";
+  if(missionState==="available")$("missionValue").textContent="Jobs available · press E";
+  else if(missionState==="active"){
+    var title=missionKind==="taxi"?"Taxi":missionKind==="race"?"City race":"Courier";
+    $("missionValue").textContent=title+" "+(missionIndex+1)+"/"+missionTargets.length;
+  }else if(missionState==="failed")$("missionValue").textContent="Race expired · try again";
+  else $("missionValue").textContent="Job complete · choose another";
 }
-function startCourierJob(){
-  if(!missionTargets.length){$("detail").textContent="No delivery stops were found in this tile. Explore the nearby roads.";return}
-  missionState="active";missionIndex=0;updateGameplayHud();
-  $("detail").textContent="Courier contract accepted. Follow the turquoise beacon and reach the delivery point.";
+function startActivity(kind){
+  kind=kind||"courier";
+  if(!missionTargets||missionTargets.length<(kind==="taxi"?2:3)){
+    $("detail").textContent="The current area does not have enough route points. Explore another block and try again.";return;
+  }
+  missionKind=kind;missionState="active";missionIndex=0;missionStartedAt=performance.now();
+  missionDuration=kind==="race"?120000:0;
+  updateGameplayHud();
+  var labels={courier:"Courier contract accepted. Follow the turquoise checkpoints and complete all deliveries.",taxi:"Taxi shift started. Visit each pickup and drop-off marker to earn your fare.",race:"City sprint started. Reach all three checkpoints before the timer expires."};
+  $("detail").textContent=labels[kind]||labels.courier;
+  closeGameMenu();saveLocalGame(true);
 }
+function startCourierJob(){startActivity("courier");}
 function finishDelivery(){
   if(missionState!=="active")return;
-  cash+=150;missionIndex++;
+  var reward=missionKind==="taxi"?180:missionKind==="race"?120:150;
+  cash+=reward;gameStats.xp+=100;gameStats.totalDeliveries++;
+  missionIndex++;
   if(missionIndex>=missionTargets.length){
-    missionState="complete";cash+=250;
-    $("detail").textContent="Courier route complete. $"+(150*missionTargets.length+250)+" paid into your wallet. Press E to accept another route.";
+    missionState="complete";gameStats.jobsCompleted++;
+    var bonus=missionKind==="taxi"?200:missionKind==="race"?300:250;
+    if(missionKind==="race"){
+      var elapsed=performance.now()-missionStartedAt;
+      bonus+=Math.max(0,Math.round((missionDuration-elapsed)/1000)*2);
+    }
+    cash+=bonus;
+    var total=reward*missionTargets.length+bonus;
+    $("detail").textContent=(missionKind==="race"?"City race complete. ":"Job completed. ")+"$"+total+" added to your wallet. Choose another city activity.";
+    gameStats.level=1+Math.floor(gameStats.xp/1000);
   }else{
-    $("detail").textContent="Delivery complete. $150 earned. Follow the next turquoise beacon.";
+    var next=missionKind==="taxi"?"Continue to the next passenger stop.":missionKind==="race"?"Next checkpoint! Keep going.":"Delivery completed. Follow the next turquoise checkpoint.";
+    $("detail").textContent=next+" +$"+reward+".";
   }
-  updateGameplayHud();
+  updateGameplayHud();saveLocalGame(true);
 }
 function updateActivities(){
   if(missionState==="active"&&missionTargets[missionIndex]){
-    var t=missionTargets[missionIndex],x=vehicle.active?vehicle.x:player.x,z=vehicle.active?vehicle.z:player.z;
-    if(distance2D(x,z,t.x,t.z)<4.3)finishDelivery();
+    if(missionKind==="race"&&missionDuration>0&&performance.now()-missionStartedAt>missionDuration){
+      missionState="failed";$("detail").textContent="The city sprint timer expired. Visit the job board to try again.";updateGameplayHud();
+    }else{
+      var t=missionTargets[missionIndex],x=vehicle.active?vehicle.x:player.x,z=vehicle.active?vehicle.z:player.z;
+      if(distance2D(x,z,t.x,t.z)<4.3)finishDelivery();
+    }
   }
   var px=vehicle.active?vehicle.x:player.x,pz=vehicle.active?vehicle.z:player.z;
   collectibles.forEach(function(t){
-    if(!t.found&&distance2D(px,pz,t.x,t.z)<2.1){t.found=true;cash+=35;updateGameplayHud();$("detail").textContent="City token collected. +$35.";}
+    if(!t.found&&distance2D(px,pz,t.x,t.z)<2.1){
+      t.found=true;cash+=35;gameStats.tokens++;gameStats.xp+=20;
+      gameStats.level=1+Math.floor(gameStats.xp/1000);
+      updateGameplayHud();$("detail").textContent="City token collected. +$35 and +20 XP.";
+      saveLocalGame(true);
+    }
   });
 }
 function interact(){
@@ -848,11 +887,12 @@ function updateVehicle(dt){
   var throttle=(keys.z||keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
   var steering=(keys.q||keys.a||keys.arrowleft?1:0)-(keys.d||keys.arrowright?1:0);
   if(keys.space){vehicle.speed*=Math.exp(-9*dt)}
-  else if(throttle){vehicle.speed+=throttle*(throttle*Math.sign(vehicle.speed||throttle)<0?15:9)*dt}
+  else if(throttle){vehicle.speed+=throttle*(throttle*Math.sign(vehicle.speed||throttle)<0?15:9*(1+garage.engine*.16))*dt}
   else vehicle.speed*=Math.exp(-.85*dt);
-  vehicle.speed=Math.max(-8,Math.min(24,vehicle.speed));
+  var maxSpeed=24+garage.engine*3.2;
+  vehicle.speed=Math.max(-8,Math.min(maxSpeed,vehicle.speed));
   if(Math.abs(vehicle.speed)<.045)vehicle.speed=0;
-  var turnRate=(.35+Math.min(Math.abs(vehicle.speed)/9,1)*1.45);
+  var turnRate=(.35+Math.min(Math.abs(vehicle.speed)/9,1)*1.45)*(1+garage.handling*.12);
   if(Math.abs(vehicle.speed)>.15)vehicle.heading+=steering*turnRate*dt*(vehicle.speed>=0?1:-1);
   var dx=-Math.sin(vehicle.heading)*vehicle.speed*dt,dz=-Math.cos(vehicle.heading)*vehicle.speed*dt;
   var nx=vehicle.x+dx,nz=vehicle.z+dz;
@@ -927,6 +967,129 @@ function identity(){var m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m}
 function multiply(a,b){var o=new Float32Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
 function perspective(fovy,aspect,near,far){var f=1/Math.tan(fovy/2),nf=1/(near-far),m=new Float32Array(16);m[0]=f/aspect;m[5]=f;m[10]=(far+near)*nf;m[11]=-1;m[14]=2*far*near*nf;return m}
 function lookAt(e,c,u){var z=[e[0]-c[0],e[1]-c[1],e[2]-c[2]],l=Math.hypot.apply(null,z);z=z.map(function(v){return v/l});var x=[u[1]*z[2]-u[2]*z[1],u[2]*z[0]-u[0]*z[2],u[0]*z[1]-u[1]*z[0]];l=Math.hypot.apply(null,x);x=x.map(function(v){return v/l});var y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]],m=identity();m[0]=x[0];m[1]=y[0];m[2]=z[0];m[4]=x[1];m[5]=y[1];m[6]=z[1];m[8]=x[2];m[9]=y[2];m[10]=z[2];m[12]=-(x[0]*e[0]+x[1]*e[1]+x[2]*e[2]);m[13]=-(y[0]*e[0]+y[1]*e[1]+y[2]*e[2]);m[14]=-(z[0]*e[0]+z[1]*e[1]+z[2]*e[2]);return m}
+
+function readLocalSave(){
+  try{
+    var raw=localStorage.getItem(LOCAL_SAVE_KEY);
+    if(!raw)return null;
+    var save=JSON.parse(raw);
+    return save&&save.version===1?save:null;
+  }catch(error){console.warn("Local save could not be read.",error);return null;}
+}
+function saveLocalGame(silent){
+  if(!payload)return;
+  try{
+    var x0=Number(payload.tile.x0)||0,z0=Number(payload.tile.z0)||0;
+    var state={
+      version:1,savedAt:new Date().toISOString(),cash:cash,
+      player:{x:x0+player.x,z:z0+player.z,heading:player.heading},
+      vehicle:{x:x0+vehicle.x,z:z0+vehicle.z,heading:vehicle.heading,speed:vehicle.speed,active:vehicle.active,exists:vehicle.exists},
+      garage:garage,stats:gameStats,
+      mission:{kind:missionKind,state:missionState,index:missionIndex,startedAt:missionStartedAt,duration:missionDuration,targets:missionTargets.map(function(t){return{x:x0+t.x,z:z0+t.z}})},
+      collectibles:collectibles.map(function(t){return{x:x0+t.x,z:z0+t.z,found:t.found}})
+    };
+    localStorage.setItem(LOCAL_SAVE_KEY,JSON.stringify(state));
+    if(!silent)$("detail").textContent="Game saved on this device.";
+    $("saveGame").textContent="SAVED";
+    setTimeout(function(){if($("saveGame"))$("saveGame").textContent="SAVE GAME";},1200);
+    return true;
+  }catch(error){
+    if(!silent)$("detail").textContent="This browser could not store a local save: "+(error.message||String(error));
+    console.warn("Save failed.",error);return false;
+  }
+}
+function restoreLocalProgress(data){
+  var save=readLocalSave();if(!save)return false;
+  var x0=Number(data.tile.x0)||0,z0=Number(data.tile.z0)||0;
+  if(save.player){player.x=Number(save.player.x)-x0;player.z=Number(save.player.z)-z0;player.heading=Number(save.player.heading)||0;}
+  if(save.vehicle){
+    vehicle.x=Number(save.vehicle.x)-x0;vehicle.z=Number(save.vehicle.z)-z0;
+    vehicle.heading=Number(save.vehicle.heading)||0;vehicle.speed=Number(save.vehicle.speed)||0;
+    vehicle.active=!!save.vehicle.active;vehicle.exists=save.vehicle.exists!==false;
+  }
+  if(Number.isFinite(Number(save.cash)))cash=Math.max(0,Number(save.cash));
+  if(save.garage&&Array.isArray(save.garage.owned)){
+    garage.owned=save.garage.owned.filter(function(x){return["compact","sport","suv","van"].indexOf(x)>=0;});
+    if(garage.owned.indexOf("compact")<0)garage.owned.unshift("compact");
+    garage.selected=garage.owned.indexOf(save.garage.selected)>=0?save.garage.selected:"compact";
+    garage.paint=/^#[0-9a-f]{6}$/i.test(save.garage.paint||"")?save.garage.paint:"#087d78";
+    garage.engine=Math.max(0,Math.min(3,Number(save.garage.engine)||0));
+    garage.handling=Math.max(0,Math.min(3,Number(save.garage.handling)||0));
+  }
+  if(save.stats)Object.keys(gameStats).forEach(function(k){if(Number.isFinite(Number(save.stats[k])))gameStats[k]=Math.max(0,Number(save.stats[k]));});
+  if(save.mission&&Array.isArray(save.mission.targets)){
+    missionKind=save.mission.kind==="taxi"||save.mission.kind==="race"?save.mission.kind:"courier";
+    missionState=["active","complete","failed","available"].indexOf(save.mission.state)>=0?save.mission.state:"available";
+    missionIndex=Math.max(0,Math.min(save.mission.targets.length-1,Number(save.mission.index)||0));
+    missionDuration=Number(save.mission.duration)||0;missionStartedAt=performance.now();
+    missionTargets=save.mission.targets.map(function(t){return{x:Number(t.x)-x0,z:Number(t.z)-z0};});
+    if(missionState==="active"&&missionKind==="race")missionStartedAt=performance.now();
+  }
+  if(Array.isArray(save.collectibles)){
+    collectibles=save.collectibles.map(function(t){return{x:Number(t.x)-x0,z:Number(t.z)-z0,found:!!t.found};});
+  }
+  updateGameplayHud();
+  $("detail").textContent="Saved game restored from this device.";
+  return true;
+}
+function openGameMenu(kind){
+  var body=$("menuBody"),title=$("menuTitle");
+  $("menuOverlay").classList.add("show");
+  if(kind==="garage"){
+    title.textContent="VEHICLE GARAGE";
+    body.innerHTML=
+      '<p class="note">Choose a vehicle, upgrade its performance and customise the paint. Purchases are saved on this device.</p>'+
+      '<div class="menu-section">YOUR VEHICLES</div><div class="menu-grid">'+
+      '<button class="menu-option" data-vehicle="compact"><strong>City Compact</strong><span>Owned · balanced everyday car</span></button>'+
+      '<button class="menu-option" data-vehicle="sport"><strong>Sport Coupe · $2,600</strong><span>Quicker acceleration and longer body</span></button>'+
+      '<button class="menu-option" data-vehicle="suv"><strong>City SUV · $1,900</strong><span>Wide body and taller cabin</span></button>'+
+      '<button class="menu-option" data-vehicle="van"><strong>Delivery Van · $1,400</strong><span>Long wheelbase utility vehicle</span></button></div>'+
+      '<div class="menu-section">PAINT SHOP · $120 PER COLOUR</div><div class="paint-row">'+
+      ['#087d78','#bd493c','#d7a642','#dfe4dd','#315f9c','#252b31','#8b5bb5'].map(function(c){return '<button class="paint-dot" data-paint="'+c+'" style="background:'+c+'" aria-label="Paint '+c+'"></button>';}).join('')+
+      '</div><div class="menu-section">PERFORMANCE UPGRADES</div><div class="menu-grid">'+
+      '<button class="menu-option" data-upgrade="engine"><strong>Engine upgrade · $450</strong><span>Increase maximum speed and acceleration · level '+garage.engine+'/3</span></button>'+
+      '<button class="menu-option" data-upgrade="handling"><strong>Handling upgrade · $350</strong><span>Improve steering response · level '+garage.handling+'/3</span></button></div>'+
+      '<p class="note">Wallet: $'+cash.toLocaleString()+' · Selected: '+garage.selected.toUpperCase()+'</p>';
+    body.querySelectorAll('[data-vehicle]').forEach(function(btn){btn.addEventListener("click",function(){buyOrSelectVehicle(btn.getAttribute("data-vehicle"));openGameMenu("garage");});});
+    body.querySelectorAll('[data-paint]').forEach(function(btn){btn.addEventListener("click",function(){buyPaint(btn.getAttribute("data-paint"));openGameMenu("garage");});});
+    body.querySelectorAll('[data-upgrade]').forEach(function(btn){btn.addEventListener("click",function(){buyUpgrade(btn.getAttribute("data-upgrade"));openGameMenu("garage");});});
+  }else{
+    title.textContent="CITY JOB BOARD";
+    body.innerHTML=
+      '<p class="note">Take on civilian city activities to earn money and experience. All routes use the streamed road network.</p>'+
+      '<div class="menu-grid">'+
+      '<button class="menu-option" data-job="courier"><strong>Courier Route</strong><span>3 stops · $150 per stop + $250 completion bonus</span></button>'+
+      '<button class="menu-option" data-job="taxi"><strong>Taxi Shift</strong><span>2 passenger stops · $180 per stop + $200 completion bonus</span></button>'+
+      '<button class="menu-option" data-job="race"><strong>City Sprint</strong><span>3 checkpoints · 120-second time limit · race bonus</span></button>'+
+      '<button class="menu-option" data-job="free"><strong>Free Roam</strong><span>Explore, collect city tokens and discover more blocks</span></button></div>'+
+      '<p class="note">Current level: '+gameStats.level+' · XP: '+gameStats.xp+' · Completed jobs: '+gameStats.jobsCompleted+'</p>';
+    body.querySelectorAll('[data-job]').forEach(function(btn){btn.addEventListener("click",function(){
+      var type=btn.getAttribute("data-job");
+      if(type==="free"){missionState="available";missionIndex=0;updateGameplayHud();$("detail").textContent="Free roam enabled. Explore the city and collect gold tokens.";closeGameMenu();saveLocalGame(true);}
+      else startActivity(type);
+    });});
+  }
+}
+function closeGameMenu(){$("menuOverlay").classList.remove("show");}
+function buyOrSelectVehicle(id){
+  var prices={compact:0,sport:2600,suv:1900,van:1400};
+  if(garage.owned.indexOf(id)<0){
+    if(cash<(prices[id]||0)){$("detail").textContent="Not enough money for that vehicle.";return;}
+    cash-=prices[id]||0;garage.owned.push(id);
+  }
+  garage.selected=id;vehicle.speed=0;updateGameplayHud();saveLocalGame(true);
+}
+function buyPaint(paint){
+  if(cash<120){$("detail").textContent="You need $120 for a new paint colour.";return;}
+  cash-=120;garage.paint=paint;updateGameplayHud();saveLocalGame(true);
+}
+function buyUpgrade(kind){
+  var key=kind==="engine"?"engine":"handling",max=3,cost=kind==="engine"?450:350;
+  if(garage[key]>=max){$("detail").textContent="That upgrade is already at maximum level.";return;}
+  if(cash<cost){$("detail").textContent="Not enough money for this upgrade.";return;}
+  cash-=cost;garage[key]++;updateGameplayHud();saveLocalGame(true);
+}
+
 function frame(now){
   if(!gl||!program||!vertexCount)return;
   now=now||performance.now();
@@ -964,6 +1127,7 @@ function frame(now){
     bindGeometryAttributes(markerBuffer);gl.drawArrays(gl.TRIANGLES,0,markers.count);
   }
   if(now-lastMiniUpdate>180){drawMinimap();lastMiniUpdate=now}
+  if(now-lastLocalSave>5000){saveLocalGame(true);lastLocalSave=now;}
   requestAnimationFrame(frame);
 }
 function resetCamera(){yaw=vehicle.active?0:.72;pitch=vehicle.active?.31:.48;distance=vehicle.active?17:22;if(payload){target=[vehicle.active?vehicle.x:player.x,vehicle.active?1.35:1.12,vehicle.active?vehicle.z:player.z]}}
@@ -975,7 +1139,8 @@ function captureWorldState(){
     vehicle:{x:oldX0+vehicle.x,z:oldZ0+vehicle.z,heading:vehicle.heading,speed:vehicle.speed,active:vehicle.active,exists:vehicle.exists},
     missionTargets:missionTargets.map(function(t){return{x:oldX0+t.x,z:oldZ0+t.z}}),
     collectibles:collectibles.map(function(t){return{x:oldX0+t.x,z:oldZ0+t.z,found:t.found}}),
-    missionIndex:missionIndex,missionState:missionState,cash:cash
+    missionIndex:missionIndex,missionState:missionState,cash:cash,missionKind:missionKind,missionDuration:missionDuration,
+    garage:JSON.parse(JSON.stringify(garage)),stats:JSON.parse(JSON.stringify(gameStats)),collectibleTotal:collectibles.length
   };
 }
 function restoreWorldState(state,data){
@@ -988,7 +1153,8 @@ function restoreWorldState(state,data){
   vehicle.active=state.vehicle.active;vehicle.exists=state.vehicle.exists;
   missionTargets=state.missionTargets.map(function(t){return{x:t.x-newX0,z:t.z-newZ0}});
   collectibles=state.collectibles.map(function(t){return{x:t.x-newX0,z:t.z-newZ0,found:t.found}});
-  missionIndex=state.missionIndex;missionState=state.missionState;cash=state.cash;
+  missionIndex=state.missionIndex;missionState=state.missionState;cash=state.cash;missionKind=state.missionKind||"courier";missionDuration=state.missionDuration||0;
+  if(state.garage)garage=state.garage;if(state.stats)gameStats=state.stats;
   target=[vehicle.active?vehicle.x:player.x,vehicle.active?1.35:1.12,vehicle.active?vehicle.z:player.z];
   updateGameplayHud();
   $("playerPosition").textContent=player.x.toFixed(1)+" m · "+player.z.toFixed(1)+" m";
@@ -996,7 +1162,7 @@ function restoreWorldState(state,data){
 }
 function finishWorldLoad(data,modelAssets,assetNote,preservedState){
   var scene=buildScene(data,modelAssets);upload(scene);
-  if(preservedState)restoreWorldState(preservedState,data);
+  if(preservedState)restoreWorldState(preservedState,data);else restoreLocalProgress(data);
   loadedCenterKey=data.tile.centerKey||data.tile.key;
   streamInFlight=false;
   status("rpc","CONNECTED","good");status("tileStatus","LOADED","good");status("renderStatus","3D RENDERING","good");
@@ -1012,12 +1178,13 @@ function finishWorldLoad(data,modelAssets,assetNote,preservedState){
   $("landcover").textContent=data.counts.landcover;$("props").textContent=data.counts.props;
   $("detail").textContent=(assetNote||"Original environment assets loaded.")+" Explore the streamed Miami blocks, drive, complete city jobs and collect tokens.";
   $("credit").textContent=(data.attribution||"Original Miami map data.")+" · Original tile window: "+data.counts.loadedTiles+" adjacent tiles.";
-  $("reload").disabled=false;resetCamera();if(!loopStarted){loopStarted=true;frame();}
+  $("reload").disabled=false;resetCamera();saveLocalGame(true);if(!loopStarted){loopStarted=true;frame();}
 }
 function load(centerKey,isStreaming){
   if(streamInFlight)return;
   var preservedState=captureWorldState();
-  var requestedKey=centerKey||(loadedCenterKey||"17_-1");
+  var saveForStart=!payload&&!centerKey?readLocalSave():null;
+  var requestedKey=centerKey||(loadedCenterKey||(saveForStart&&saveForStart.player?Math.floor(saveForStart.player.x/200)+"_"+Math.floor(saveForStart.player.z/200):"17_-1"));
   streamInFlight=true;
   $("reload").disabled=true;
   if(!isStreaming){status("rpc","REQUESTING","wait");status("tileStatus","LOADING","wait");status("renderStatus","WAITING","wait");status("modelStatus","WAITING","wait");}
@@ -1090,13 +1257,25 @@ function stopDrag(){drag=null;canvas.classList.remove("dragging")}
 canvas.addEventListener("pointerup",stopDrag);canvas.addEventListener("pointercancel",stopDrag);
 canvas.addEventListener("wheel",function(e){e.preventDefault();distance=Math.max(9,Math.min(70,distance*Math.exp(e.deltaY*.001)))},{passive:false});
 canvas.addEventListener("dblclick",resetCamera);
-$("reload").addEventListener("click",load);$("reset").addEventListener("click",resetCamera);
+$("reload").addEventListener("click",function(){load(loadedCenterKey||"17_-1",false);});$("reset").addEventListener("click",resetCamera);
+$("openJobs").addEventListener("click",function(){openGameMenu("jobs");});$("openGarage").addEventListener("click",function(){openGameMenu("garage");});$("saveGame").addEventListener("click",function(){saveLocalGame(false);});
+$("closeMenu").addEventListener("click",closeGameMenu);$("closeMenuBottom").addEventListener("click",closeGameMenu);
+$("menuOverlay").addEventListener("click",function(e){if(e.target===$("menuOverlay"))closeGameMenu();});
+window.addEventListener("beforeunload",function(){saveLocalGame(true);});
+$("touchPad").querySelectorAll("button[data-key]").forEach(function(btn){
+  var key=btn.getAttribute("data-key");
+  btn.addEventListener("pointerdown",function(e){e.preventDefault();keys[key]=true;btn.setPointerCapture(e.pointerId);});
+  function release(e){e.preventDefault();keys[key]=false;}
+  btn.addEventListener("pointerup",release);btn.addEventListener("pointercancel",release);btn.addEventListener("lostpointercapture",release);
+});
 var movementKeys=["z","q","s","d","w","a","arrowup","arrowdown","arrowleft","arrowright","shift","space"];
 window.addEventListener("keydown",function(e){
   var k=String(e.key||"").toLowerCase();
   if(movementKeys.indexOf(k)>=0){keys[k]=true;e.preventDefault()}
   if(k==="e"&&!keys.e){keys.e=true;if(!paused)interact();e.preventDefault()}
-  if((k==="p"||k==="escape")&&!e.repeat){paused=!paused;$("pauseOverlay").classList.toggle("show",paused);$("playerState").textContent=paused?"PAUSED":(vehicle.active?"IN VEHICLE":"ON FOOT");e.preventDefault()}
+  if(k==="g"&&!e.repeat){openGameMenu("garage");e.preventDefault();}
+  if(k==="j"&&!e.repeat){openGameMenu("jobs");e.preventDefault();}
+  if((k==="p"||k==="escape")&&!e.repeat){if($("menuOverlay").classList.contains("show"))closeGameMenu();else{paused=!paused;$("pauseOverlay").classList.toggle("show",paused);$("playerState").textContent=paused?"PAUSED":(vehicle.active?"IN VEHICLE":"ON FOOT");}e.preventDefault()}
 });
 window.addEventListener("keyup",function(e){var k=String(e.key||"").toLowerCase();keys[k]=false});
 window.addEventListener("blur",function(){keys=Object.create(null);player.moving=false});
