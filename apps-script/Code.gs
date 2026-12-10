@@ -189,6 +189,30 @@ function apiGetOriginalRuntimeModules() {
 }
 
 
+
+/** Batch asset bridge used by the browser's concurrent GLTF/texture requests. */
+function apiGetOriginalAssetBatch(paths) {
+  if (!Array.isArray(paths) || !paths.length || paths.length > 12) {
+    throw new Error("Request between 1 and 12 original asset paths.");
+  }
+  const seen = Object.create(null);
+  const assets = [];
+  let totalBytes = 0;
+  const maxBatchBytes = 8 * 1024 * 1024;
+  paths.forEach(function(path) {
+    const normalized = psNormalizeAssetPath_(path);
+    if (seen[normalized]) return;
+    seen[normalized] = true;
+    const asset = psLoadOriginalAsset_(normalized);
+    totalBytes += asset.byteLength;
+    if (totalBytes > maxBatchBytes) {
+      throw new Error("This original asset batch exceeds the 8 MB response limit.");
+    }
+    assets.push(asset);
+  });
+  return { ok: true, assets: assets, totalBytes: totalBytes };
+}
+
 /**
  * Returns the original civilian pedestrian catalogue. The large GLB files
  * are not sent here; each is requested separately only when the city needs it.
