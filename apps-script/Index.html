@@ -1209,6 +1209,7 @@ async function setEngineSound(style){
   const vehicleStage=(family==="v6"&&stage!=="idle")?"low":stage;
   list.push("audio/vehicles/"+fallbackFamily+"_"+vehicleStage+".ogg");
   if(family==="v6"&&stage==="high")list.push("audio/vehicles/v6_low.ogg");
+  if(family==="i3"&&stage==="high")list.push("audio/vehicles/i3_mid.ogg");
   if(family==="diesel"&&stage==="high")list.push("audio/vehicles/diesel_mid.ogg");
   if(family==="bus"&&stage==="high")list.push("audio/vehicles/bus_mid.ogg");
   if(family==="moto"&&stage==="high")list.push("audio/vehicles/moto_mid.ogg");
