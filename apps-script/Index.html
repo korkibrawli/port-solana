@@ -140,6 +140,7 @@ let player=null,playerModel=null,vehicle=null,vehicleMesh=null,traffic=[],pedest
 let propModels=[],collectibles=[],jobTargets=[],jobMarkers=[],properties=[],ownedProperties=[];
 let cash=500,xp=0,level=1,stats={deliveries:0,taxiFares:0,races:0,tokens:0,photos:0};
 let garage={owned:["compact"],selected:"compact",paint:"#087d78",engine:0,handling:0};
+let playerStyle={outfit:"#2e8b85",photoLens:0};
 let mission={kind:"",active:false,index:0,startedAt:0,duration:0,targets:[]};
 let cameraYaw=.55,cameraPitch=.42,cameraDistance=15,drag=null,lastFrame=0,runTime=0,worldReady=false,paused=false,streamCheck=0,lastSave=0,lastStep=0,toastTimer=null,audioUnlocked=false,worldDay=12;
 let activeHouse=null,ambientStarted=false,loadedPropCount=0,loadedPedCount=0,loadMessages=[],pedestrianBatchBusy=false,lastPedestrianBatchPosition=null,buildingBuckets=new Map();
@@ -325,6 +326,32 @@ function setVehiclePaint(color){
  if(vehicleMesh&&vehicleMesh.userData.bodyMaterial)vehicleMesh.userData.bodyMaterial.color.set(color);
  saveGame(true);
 }
+function applyPlayerOutfit(color){
+ playerStyle.outfit=color;
+ if(playerModel)playerModel.traverse(object=>{
+  if(!object.isMesh)return;
+  const materialList=Array.isArray(object.material)?object.material:[object.material];
+  materialList.forEach(material=>{
+   const name=((object.name||"")+" "+(material&&material.name||"")).toLowerCase();
+   if(material&&material.color&&/(shirt|jacket|coat|dress|top|trouser|pants|skirt|hoodie|uniform|clothing|suit)/.test(name)){
+    material.color.set(color);material.needsUpdate=true;
+   }
+  });
+ });
+ saveGame(true);
+}
+function buyPhotoLens(){
+ const cost=650;
+ if(playerStyle.photoLens>=2){notify("CAMERA LENS ALREADY MAXED");return;}
+ if(cash<cost){notify("NOT ENOUGH MONEY");return;}
+ cash-=cost;playerStyle.photoLens++;addXP(60);saveGame(true);updateHud();openMenu("shops");
+ notify("PHOTO LENS UPGRADED · "+playerStyle.photoLens+"/2");
+}
+function buyOutfit(color){
+ const cost=80;
+ if(cash<cost){notify("NOT ENOUGH MONEY");return;}
+ cash-=cost;applyPlayerOutfit(color);updateHud();openMenu("shops");notify("NEW OUTFIT COLOUR PURCHASED");
+}
 function add3DMarker(position,color,label){
  const group=new THREE.PSGroup();
  const ring=new THREE.PSMesh(new THREE.PSCylinderGeometry(2.3,2.3,.16,32),new THREE.PSMeshStandardMaterial({color:color,emissive:color,emissiveIntensity:1.2,transparent:true,opacity:.82,roughness:.35}));
@@ -354,7 +381,7 @@ function saveGame(silent){
  const snapshot={
   version:2,savedAt:new Date().toISOString(),position:{x:player.position.x,y:player.position.y,z:player.position.z},heading:player.heading||0,
   vehicle:{x:vehicle.position.x,y:vehicle.position.y,z:vehicle.position.z,heading:vehicle.heading,speed:vehicle.speed,active:vehicle.active},
-  cash:cash,xp:xp,level:level,stats:stats,garage:garage,properties:ownedProperties,
+  cash:cash,xp:xp,level:level,stats:stats,garage:garage,playerStyle:playerStyle,properties:ownedProperties,
   mission:{kind:mission.kind,active:mission.active,index:mission.index,targets:mission.targets.map(p=>({x:p.x,y:p.y,z:p.z}))},
   time:worldDay,camera:{yaw:cameraYaw,pitch:cameraPitch,distance:cameraDistance}
  };
@@ -859,6 +886,7 @@ function restoreCareer(save){
  if(!save)return;cash=Math.max(0,Number(save.cash)||500);xp=Math.max(0,Number(save.xp)||0);level=Math.max(1,Number(save.level)||1);
  if(save.stats)Object.keys(stats).forEach(k=>stats[k]=Math.max(0,Number(save.stats[k])||0));
  if(save.garage){garage.owned=Array.isArray(save.garage.owned)?save.garage.owned:["compact"];garage.selected=garage.owned.includes(save.garage.selected)?save.garage.selected:"compact";garage.paint=save.garage.paint||"#087d78";garage.engine=save.garage.engine||0;garage.handling=save.garage.handling||0;}
+ if(save.playerStyle){playerStyle.outfit=save.playerStyle.outfit||"#2e8b85";playerStyle.photoLens=Math.max(0,Math.min(2,Number(save.playerStyle.photoLens)||0));}
  ownedProperties=Array.isArray(save.properties)?save.properties:[];
  if(save.vehicle){vehicle.position.set(Number(save.vehicle.x)||vehicle.position.x,Number(save.vehicle.y)||vehicle.position.y,Number(save.vehicle.z)||vehicle.position.z);vehicle.heading=Number(save.vehicle.heading)||0;}
  if(save.camera){cameraYaw=Number(save.camera.yaw)||cameraYaw;cameraPitch=Number(save.camera.pitch)||cameraPitch;cameraDistance=Number(save.camera.distance)||cameraDistance;}
