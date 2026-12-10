@@ -41,7 +41,7 @@ function psNormalizeAssetPath_(input) {
   const allowed = /^(city|env|miami|humans|audio|characters)\//.test(path) ||
     /^(index-D9wqGt8m\.js|city-Cwog6g1X\.js|data-BShRbP5B\.js|devProvider-BNdltIcC\.js|elevated-DSxnYlI1\.js|index-CqK05b1a\.css)$/.test(path);
   if (!allowed) throw new Error("Asset path is outside the PORT SOLANA library.");
-  if (/^audio\/combat\//i.test(path) ||
+  if (/^audio\/(?:combat|guns)\//i.test(path) ||
       /^characters\/Soldier\.glb$/i.test(path) ||
       /^humans\/cop\d+_/i.test(path)) {
     throw new Error("This asset category is not available in the civilian city edition.");
@@ -101,12 +101,36 @@ function psReadAssetIndexMap_(root) {
   return map;
 }
 
+function psAssetFileIdCacheKey_(path) {
+  const digest = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    String(path),
+    Utilities.Charset.UTF_8
+  );
+  return "ps:original-asset-id:" + Utilities.base64EncodeWebSafe(digest).replace(/=+$/g, "").slice(0, 32);
+}
+
 function psLoadOriginalAsset_(relativePath) {
   const path = psNormalizeAssetPath_(relativePath);
   const root = DriveApp.getFolderById(PS_EXTRACTED_ASSET_FOLDER_ID);
-  const indexMap = psReadAssetIndexMap_(root);
-  const indexed = indexMap[path];
-  let file = indexed ? DriveApp.getFileById(indexed.id) : psFindDriveAssetFile_(root, path);
+  const cache = CacheService.getScriptCache();
+  const cacheKey = psAssetFileIdCacheKey_(path);
+  const cachedId = cache.get(cacheKey);
+  let file = null;
+
+  if (cachedId) {
+    try {
+      file = DriveApp.getFileById(cachedId);
+    } catch (error) {
+      cache.remove(cacheKey);
+    }
+  }
+
+  if (!file) {
+    const indexMap = psReadAssetIndexMap_(root);
+    const indexed = indexMap[path];
+    file = indexed ? DriveApp.getFileById(indexed.id) : psFindDriveAssetFile_(root, path);
+  }
 
   if (!file) {
     const url = "https://raw.githubusercontent.com/" +
@@ -131,10 +155,12 @@ function psLoadOriginalAsset_(relativePath) {
     const mimeType = psAssetMimeType_(path, response.getHeaders()["Content-Type"]);
     const blob = Utilities.newBlob(bytes, mimeType, fileName);
     file = parent.createFile(blob);
+    cache.put(cacheKey, file.getId(), 21600);
     // The private asset index is rebuilt after lazy imports in bounded batches;
     // direct path lookup still finds this file on subsequent calls.
   }
 
+  cache.put(cacheKey, file.getId(), 21600);
   const blob = file.getBlob();
   const bytes = blob.getBytes();
   if (bytes.length > PS_ORIGINAL_SOURCE.maxAssetBytes) {
