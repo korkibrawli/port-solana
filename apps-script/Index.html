@@ -453,7 +453,7 @@ function buyPhotoLens(){
 function buyOutfit(color){
  const cost=80;
  if(cash<cost){notify("NOT ENOUGH MONEY");return;}
- cash-=cost;applyPlayerOutfit(color);updateHud();openMenu("shops");notify("NEW OUTFIT COLOUR PURCHASED");
+ cash-=cost;applyPlayerOutfit(color);playCatalogSound("venues","cash_register",.16);updateHud();openMenu("shops");notify("NEW OUTFIT COLOUR PURCHASED");
 }
 function add3DMarker(position,color,label){
  const group=new THREE.PSGroup();
@@ -711,18 +711,22 @@ function updateOnFoot(dt){
  const now=performance.now(),interval=keys.shift?340:460;
  if(now-lastStep>interval){
   let surface="concrete";
-  try{surface=String(worldData&&worldData.surfaceAt?worldData.surfaceAt(player.position.x,player.position.z):"concrete").toLowerCase();}catch(error){}
+  try{
+   surface=String(surfaceSelector?surfaceSelector(player.position.x,player.position.z):
+    worldData&&worldData.surfaceAt?worldData.surfaceAt(player.position.x,player.position.z):"concrete").toLowerCase();
+  }catch(error){}
   let material="concrete";
-  if(surface.indexOf("asphalt")>=0)material="asphalt";
-  else if(surface.indexOf("sand")>=0)material="sand_dry";
-  else if(surface.indexOf("grass_long")>=0)material="grass_long";
+  if(surface==="water"||surface.indexOf("water")>=0)material="water";
+  else if(surface==="tile"||surface.indexOf("tile")>=0||surface.indexOf("building")>=0)material="tile";
+  else if(surface==="wood"||surface.indexOf("wood")>=0||surface.indexOf("pier")>=0)material="wood";
+  else if(surface==="sand"||surface.indexOf("sand")>=0)material="sand_dry";
+  else if(surface==="asphalt"||surface.indexOf("asphalt")>=0)material="asphalt";
+  else if(surface==="grass_long"||surface.indexOf("grass_long")>=0)material="grass_long";
   else if(surface.indexOf("grass")>=0)material="grass_short";
   else if(surface.indexOf("gravel")>=0)material="gravel";
   else if(surface.indexOf("dirt")>=0)material="dirt";
-  else if(surface.indexOf("wood")>=0||surface.indexOf("pier")>=0)material="wood";
   else if(surface.indexOf("metal")>=0)material="metal";
   else if(surface.indexOf("paver")>=0)material="pavers";
-  else if(surface.indexOf("tile")>=0||surface.indexOf("building")>=0)material="tile";
   const gait=keys.shift?"run":"walk";
   if(material==="pavers"&&gait==="run")material="asphalt";
   playCatalogSound("footsteps","step_"+material+"_"+gait,keys.shift?.28:.18);
@@ -768,7 +772,7 @@ function updateTime(dt){
  $("dayHud").textContent=(night?"NIGHT":"DAY")+" · "+String(Math.floor(worldDay)).padStart(2,"0")+":"+String(Math.floor((worldDay%1)*60)).padStart(2,"0");
 }
 let sunLight=null,ambientSound=null,engineIdle=null,engineMove=null,engineHigh=null,currentAmbiencePath="",engineSoundKind="",ambienceBusy=false,lastAmbienceCheck=0;
-let audioCatalogs={ambience:null,vehicles:null,footsteps:null,venues:null,voices:null};
+let audioCatalogs={ambience:null,vehicles:null,footsteps:null,venues:null};
 function loadAudioCatalog(name){
  if(audioCatalogs[name])return Promise.resolve(audioCatalogs[name]);
  return fetchAsset("audio/"+name+"/index.json").then(asset=>{
@@ -823,9 +827,6 @@ function updateAmbientEvents(now){
  nextAmbientEventAt=now+22000+Math.random()*32000;
  const path=chooseAmbientEventPath();
  if(path)playOneShot(path,.08+Math.random()*.08);
- if(Math.random()<.20&&pedestrians.length){
-  playCatalogSound("voices",Math.random()<.5?"hey_male":"hey_female",.05);
- }
 }
 async function setEngineSound(style){
  const type=style==="sport"||style==="suv"?"v8":style==="van"?"diesel":"i4";
@@ -854,7 +855,7 @@ async function refreshAmbientSound(){
 }
 async function setupAudio(){
  try{
-  await Promise.all(["ambience","vehicles","footsteps","venues","voices"].map(loadAudioCatalog));
+  await Promise.all(["ambience","vehicles","footsteps","venues"].map(loadAudioCatalog));
   currentAmbiencePath=chooseAmbientPath();
   ambientSound=await createAudio(currentAmbiencePath,true,.23);
   $("ambientAudio").src=ambientSound.src;$("ambientAudio").volume=.45;
