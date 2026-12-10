@@ -918,7 +918,9 @@ function updateDriving(dt){
  const turn=(.65+Math.min(1,Math.abs(vehicle.speed)/12)*1.45)*(1+garage.handling*.11);
  vehicle.heading+=steering*turn*dt*(vehicle.speed>=0?1:-1);
  vehicle.steering=steering*Math.min(1,Math.abs(vehicle.speed)/5);
- const dx=-Math.sin(vehicle.heading)*vehicle.speed*dt,dz=-Math.cos(vehicle.heading)*vehicle.speed*dt;
+ const nativeFacing=!!(vehicleMesh&&vehicleMesh.userData&&vehicleMesh.userData.nativeVehicleVisual);
+ const facingSign=nativeFacing?1:-1;
+ const dx=facingSign*Math.sin(vehicle.heading)*vehicle.speed*dt,dz=facingSign*Math.cos(vehicle.heading)*vehicle.speed*dt;
  const x=vehicle.position.x+dx,z=vehicle.position.z+dz;
  if(isSafeLand(x,z,2.1)){vehicle.position.x=x;vehicle.position.z=z;vehicle.position.y=groundAt(x,z);}else vehicle.speed=0;
  if(vehicleMesh){vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;}
