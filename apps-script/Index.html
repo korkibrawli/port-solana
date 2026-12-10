@@ -145,7 +145,7 @@ let player=null,playerModel=null,vehicle=null,vehicleMesh=null,traffic=[],pedest
 let propModels=[],collectibles=[],jobTargets=[],jobMarkers=[],properties=[],ownedProperties=[];
 let cash=500,xp=0,level=1,stats={deliveries:0,taxiFares:0,races:0,tokens:0,photos:0};
 let garage={owned:["compact"],selected:"compact",paint:"#087d78",engine:0,handling:0};
-let playerStyle={outfit:"#2e8b85",photoLens:0};
+let playerStyle={outfit:"#2e8b85",photoLens:0,avatar:"h16_casual_m.glb"};
 let accountToken=localStorage.getItem(ACCOUNT_KEY)||"",accountProfile=null,accountBusy=false;
 let mission={kind:"",active:false,index:0,startedAt:0,duration:0,targets:[]};
 let cameraYaw=.55,cameraPitch=.42,cameraDistance=15,drag=null,lastFrame=0,runTime=0,worldReady=false,paused=false,streamCheck=0,lastSave=0,lastStep=0,toastTimer=null,audioUnlocked=false,worldDay=12;
@@ -411,6 +411,28 @@ async function cloudLoadCareer(){
   closeMenu();
  }catch(error){notify(error&&error.message?error.message:"Cloud load failed.");}
 }
+async function changePlayerAvatar(category){
+ if(!loader||!player||!pedestrianCatalog.length){notify("CIVILIAN MODELS ARE STILL LOADING");return;}
+ const allowed=["casual","business","beach","sport","port","nightlife"];
+ if(allowed.indexOf(category)<0)return;
+ const choices=pedestrianCatalog.filter(path=>path.toLowerCase().indexOf("_"+category+"_")>=0);
+ if(!choices.length){notify("NO MODEL IN THAT STYLE");return;}
+ const available=choices.filter(path=>path!==playerStyle.avatar);
+ const pool=available.length?available:choices;
+ const path=pool[Math.floor(Math.random()*pool.length)];
+ try{
+  notify("LOADING "+category.toUpperCase()+" CHARACTER…");
+  const gltf=await loader.loadAsync("/assets/humans/"+path);
+  const next=gltf.scene;
+  next.scale.setScalar(1);next.position.copy(player.position);next.rotation.y=player.heading;next.visible=!vehicle.active;
+  next.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
+  if(playerModel)scene.remove(playerModel);
+  playerModel=next;scene.add(playerModel);playerStyle.avatar=path;
+  applyPlayerOutfit(playerStyle.outfit);
+  saveGame(true);notify("CHARACTER UPDATED · "+category.toUpperCase());
+  openMenu("shops");
+ }catch(error){console.warn("[PORT SOLANA avatar selection]",error);notify("THAT CHARACTER MODEL COULD NOT BE LOADED");}
+}
 function applyPlayerOutfit(color){
  playerStyle.outfit=color;
  if(playerModel)playerModel.traverse(object=>{
@@ -500,7 +522,9 @@ async function loadAvatar(){
  try{
   loader=window.__PS_GLTFLoaderFactory?window.__PS_GLTFLoaderFactory():null;
   if(!loader)throw new Error("Original GLTF loader was not exposed by the city renderer.");
-  const gltf=await loader.loadAsync("/assets/humans/h16_casual_m.glb");
+  const avatarPath=/^h\\d+_[a-z]+_[mf]\\.glb$/i.test(playerStyle.avatar||"")?playerStyle.avatar:"h16_casual_m.glb";
+  playerStyle.avatar=avatarPath;
+  const gltf=await loader.loadAsync("/assets/humans/"+avatarPath);
   playerModel=gltf.scene;playerModel.scale.setScalar(1);playerModel.position.copy(player.position);
   playerModel.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
   scene.add(playerModel);applyPlayerOutfit(playerStyle.outfit);return true;
@@ -987,19 +1011,27 @@ function openMenu(kind){
   content.querySelectorAll("[data-job]").forEach(btn=>btn.addEventListener("click",()=>startJob(btn.dataset.job)));
  }else if(kind==="shops"){
   title.textContent="LOCAL CITY SHOP";
-  content.innerHTML='<p class="menu-intro">Browse outfit colours and photography equipment. Purchases are saved in your local career.</p>'+
-   '<div class="menu-section">OUTFIT COLOURS · 80 CREDITS</div><div class="swatches">'+
+  content.innerHTML='<p class="menu-intro">Customise your player appearance, outfit colour and photography equipment. Purchases and appearance choices are saved in your career.</p>'+
+   '<div class="menu-section">CIVILIAN CHARACTER STYLE</div><div class="menu-grid">'+
+   '<button class="menu-option" data-avatar="casual"><strong>CASUAL LOOK</strong><span>Everyday city clothing</span></button>'+
+   '<button class="menu-option" data-avatar="business"><strong>BUSINESS LOOK</strong><span>Smart city outfit</span></button>'+
+   '<button class="menu-option" data-avatar="beach"><strong>BEACH LOOK</strong><span>Coastal clothing</span></button>'+
+   '<button class="menu-option" data-avatar="sport"><strong>SPORT LOOK</strong><span>Athletic clothing</span></button>'+
+   '<button class="menu-option" data-avatar="port"><strong>PORT LOOK</strong><span>Workwear style</span></button>'+
+   '<button class="menu-option" data-avatar="nightlife"><strong>NIGHTLIFE LOOK</strong><span>Evening city clothing</span></button>'+
+   '</div><div class="menu-section">OUTFIT COLOURS · 80 CREDITS</div><div class="swatches">'+
    palette.map(c=>'<button class="swatch" data-outfit="'+c+'" style="background:'+c+'" aria-label="Outfit '+c+'"></button>').join("")+
    '</div><div class="menu-section">PHOTO EQUIPMENT</div><div class="menu-grid">'+
    '<button class="menu-option" data-lens><strong>PHOTO LENS UPGRADE · 650 CREDITS</strong><span>Level '+playerStyle.photoLens+'/2 · extra photo tour rewards</span></button>'+
    '<button class="menu-option" data-photo><strong>PHOTO TOUR</strong><span>Visit scenic city locations and collect photography rewards</span></button>'+
-   '</div><p class="menu-note">Wallet: '+cash.toLocaleString()+' credits · Current outfit: '+playerStyle.outfit+'</p>';
+   '</div><p class="menu-note">Wallet: '+cash.toLocaleString()+' credits · Current avatar: '+(playerStyle.avatar||"h16_casual_m.glb")+'</p>';
   content.querySelectorAll("[data-outfit]").forEach(btn=>btn.addEventListener("click",()=>buyOutfit(btn.dataset.outfit)));
+  content.querySelectorAll("[data-avatar]").forEach(btn=>btn.addEventListener("click",()=>changePlayerAvatar(btn.dataset.avatar)));
   const lens=content.querySelector("[data-lens]");
   lens.disabled=playerStyle.photoLens>=2;
   lens.addEventListener("click",buyPhotoLens);
   content.querySelector("[data-photo]").addEventListener("click",()=>startJob("sightseeing"));
- }else if(kind==="properties"){
+}else if(kind==="properties"){
   title.textContent="PROPERTY & BUSINESS";
   const list=[
    ["palmetto","PALMETTO APARTMENT",8500,"Starter home in a calm residential block"],
@@ -1263,6 +1295,7 @@ function restoreCareer(save){
  if(save.playerStyle){
   playerStyle.outfit=/^#[0-9a-f]{6}$/i.test(save.playerStyle.outfit||"")?save.playerStyle.outfit:"#2e8b85";
   playerStyle.photoLens=Math.max(0,Math.min(2,Number(save.playerStyle.photoLens)||0));
+  playerStyle.avatar=/^h\\d+_[a-z]+_[mf]\\.glb$/i.test(save.playerStyle.avatar||"")?save.playerStyle.avatar:"h16_casual_m.glb";
  }
  ownedProperties=Array.isArray(save.properties)?save.properties:[];
  if(save.vehicle){
