@@ -657,17 +657,24 @@ function spawnPedestrians(count){
  for(let i=0;i<count;i++){
   const source=pedestrianModels.length?pedestrianModels[Math.floor(Math.random()*pedestrianModels.length)].scene:null;
   const root=source?cloneModel(source):makeFallbackPerson();
-  const start=randomSidewalkPoint(player.position,180+Math.random()*500),destination=randomSidewalkPoint(start,90+Math.random()*120);
-  root.position.set(start.x,groundAt(start.x,start.z),start.z);root.rotation.y=Math.random()*Math.PI*2;scene.add(root);
-  pedestrians.push({root:root,rig:createRigAnimator(root),target:destination,speed:.65+Math.random()*.45,phase:Math.random()*6});
+  const start=randomSidewalkPoint(player.position,35+Math.random()*115);
+  const destination=randomSidewalkPoint(start,35+Math.random()*85);
+  root.position.set(start.x,groundAt(start.x,start.z),start.z);
+  root.rotation.y=Math.random()*Math.PI*2;
+  scene.add(root);
+  pedestrians.push({root:root,rig:createRigAnimator(root),target:destination,speed:.7+Math.random()*.55,phase:Math.random()*6});
  }
 }
 function createTraffic(){
- for(let i=0;i<10;i++){
-  const start=randomRoadPoint(player.position,900),next=randomRoadPoint(start.position,600);
+ for(let i=0;i<14;i++){
+  const start=randomRoadPoint(player.position,160+Math.random()*360);
+  const next=randomRoadPoint(start.position,220+Math.random()*360);
   const group=makeVehicleModel(["compact","sport","suv","van"][i%4],palette[(i+1)%palette.length]);
-  group.position.copy(start.position);group.position.y=groundAt(group.position.x,group.position.z);group.rotation.y=start.heading||0;scene.add(group);
-  traffic.push({root:group,target:next.position,speed:4+Math.random()*5,heading:start.heading||0});
+  group.position.copy(start.position);
+  group.position.y=groundAt(group.position.x,group.position.z);
+  group.rotation.y=start.heading||0;
+  scene.add(group);
+  traffic.push({root:group,target:next.position,speed:4.5+Math.random()*5,heading:start.heading||0});
  }
 }
 function createWorldCollectibles(){
@@ -794,6 +801,14 @@ function updateDriving(dt){
 function syncActivePosition(){
  config.player.position.copy(vehicle.active?vehicle.position:player.position);
  config.player.heading=vehicle.active?vehicle.heading:player.heading;
+ const state=config.player.state||(config.player.state={});
+ state.inVehicle=!!vehicle.active;
+ state.vehicle=vehicle.active?vehicle:null;
+ state.speed=vehicle.active?Math.abs(vehicle.speed):0;
+ state.speedKmh=vehicle.active?Math.abs(vehicle.speed*3.6):0;
+ state.sprint=!vehicle.active&&!!keys.shift;
+ state.grounded=true;
+ if(vehicle)vehicle.speedKmh=state.speedKmh;
 }
 function updateCamera(dt){
  const target=vehicle.active?vehicle.position:player.position;
@@ -1001,13 +1016,13 @@ function updateAudio(){
 }
 function interact(){
  if(vehicle.active){
-  vehicle.active=false;player.position.copy(vehicle.position);player.heading=vehicle.heading;cameraDistance=15;
+  vehicle.active=false;player.position.copy(vehicle.position);player.heading=vehicle.heading;cameraDistance=15;syncActivePosition();
   if(playerModel)playerModel.visible=true;
   playCatalogSound("vehicles","door_close",.30);
   notify("EXITED VEHICLE");updateHud();return;
  }
  if(vehicle.position.distanceTo(player.position)<7){
-  vehicle.active=true;vehicle.speed=0;
+  vehicle.active=true;vehicle.speed=0;syncActivePosition();
   if(playerModel)playerModel.visible=false;
   cameraDistance=19;playCatalogSound("vehicles","door_open",.30);playCatalogSound("vehicles","car_start",.55);
   notify("VEHICLE READY · Z ACCELERATE · Q/D STEER");updateHud();return;
@@ -1251,7 +1266,7 @@ function renderFrame(now){
   updateWeather(dt);
   updateCamera(dt);
  }
- if(vehicleMesh){vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;}
+ if(vehicleMesh){vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;vehicle.speedKmh=Math.abs(vehicle.speed*3.6);}
  if(playerModel){playerModel.visible=!vehicle.active;playerModel.position.copy(player.position);playerModel.rotation.y=player.heading;}
  if(playerRig&&!vehicle.active){
   const moving=!!(keys.z||keys.q||keys.s||keys.d||keys.w||keys.a||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright);
@@ -1344,7 +1359,7 @@ async function startGame(){
   sunLight=new THREE.PSDirectionalLight(0xffe6c2,1.65);sunLight.position.set(-260,420,120);sunLight.castShadow=true;scene.add(sunLight);
   const fallbackSun=sunLight;
   const fake=createWorldStub();
-  player={position:new THREE.PSVector3(3431.92,.15,-111.82),heading:3.1416};
+  player={position:new THREE.PSVector3(3431.92,.15,-111.82),heading:3.1416,state:{inVehicle:false,vehicle:null,speed:0,speedKmh:0,grounded:true,sprint:false,swimming:false},waterDepth:0};
   config={scene:scene,world:fake.world,RAPIER:fake.RAPIER,renderer:renderer,camera:camera,player:player,updaters:[],fixedHooks:[],timeU:{value:0},timeOfDay:12,clock:{elapsed:0,dt:0},settings:{quality:"high",dynamicRes:true},perf:{fps:60,frameMs:16.7,drawCalls:0,triangles:0},deathFade:0,capabilities:renderer.capabilities};
   try{
    setProgress(28,"BUILDING ORIGINAL SKY, OCEAN AND LIGHTING…");
