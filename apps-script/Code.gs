@@ -1040,7 +1040,7 @@ function apiGetMiamiModelInventory() {
   const mapManifest = JSON.parse(DriveApp.getFileById(manifestItem.id).getBlob().getDataAsString("UTF-8"));
 
   const models = index.files.filter(function(item) {
-    return /\\.glb$/i.test(item.path);
+    return /\.glb$/i.test(item.path);
   }).map(function(item) {
     const bytes = DriveApp.getFileById(item.id).getBlob().getBytes();
     function u32(offset) {
@@ -1059,7 +1059,7 @@ function apiGetMiamiModelInventory() {
       const chunkType = u32(16);
       if (chunkType === 0x4E4F534A && chunkLength > 0 && chunkLength <= bytes.length - 20) {
         try {
-          const jsonText = Utilities.newBlob(bytes.slice(20, 20 + chunkLength)).getDataAsString("UTF-8").replace(/\\u0000+$/g, "").trim();
+          const jsonText = Utilities.newBlob(bytes.slice(20, 20 + chunkLength)).getDataAsString("UTF-8").replace(/\u0000+$/g, "").trim();
           json = JSON.parse(jsonText);
         } catch (error) {
           jsonError = String(error && error.message ? error.message : error).slice(0, 160);
