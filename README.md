@@ -13,7 +13,7 @@ This is the Google Apps Script-only open-city edition of PORT SOLANA.
 
 The active fork contains the complete original `assets/` tree from the reference repository: 2,235 files, approximately 141 MB. The Apps Script asset bridge mirrors individual files into the private Drive asset folder on demand. It does not send the entire library to the browser in one request.
 
-The renderer uses the original Three.js bundle, original Miami city renderer, original map loader, original sky/ocean environment, and original post-processing pipeline. It loads the 22 entries in the original city-model manifest and the original glTF/glb dependencies through the Apps Script asset bridge. The original player model and civilian pedestrian variations are loaded as skinned GLB models; the player and visible residents receive procedural walk/run/idle motion.
+The renderer uses the original Three.js bundle, original Miami city renderer, original map loader, original sky/ocean environment, and original post-processing pipeline. It loads the 22 entries in the original city-model manifest and the original glTF/glb dependencies through the Apps Script asset bridge. The original player model, 120 civilian pedestrian variations and the safe Michelle, Xbot and Ready Player Me character models are available as GLB avatars. Skinned models use skeleton-aware cloning and procedural walk/run/idle motion where a Mixamo-style rig is present.
 
 Safe audio groups used by the city edition:
 - District ambience and weather beds.
@@ -31,7 +31,7 @@ Combat, weapon, robbery, police/civilian-combat, and voice libraries are not par
 - Original player and civilian character models, skeleton-aware cloning and procedural idle/walk/run animation.
 - Ambient traffic following the original road graph, lane offsets and connected road junctions.
 - On-foot ZQSD/AZERTY, WASD and arrow-key movement, running, third-person camera and building/water checks.
-- The original source-built civilian vehicle fleet in the player dealership, with saved ownership, paint, engine and handling upgrades, horns, steering and model-specific engine audio.
+- The original source-built civilian vehicle fleet in the player dealership, with saved ownership, paint, engine and handling upgrades, horns, steering, source model top speeds and model-specific engine audio.
 - Ambient traffic selected from the same civilian fleet and routed along the original connected road graph.
 - Player-centred local minimap with road lines, building footprints, storefronts, collectibles and active destinations.
 - Courier, taxi, city sprint and photo-tour activities with route markers, career XP and rewards.
@@ -62,7 +62,7 @@ The asset bridge expects the configured private Drive folder ID in `PS_EXTRACTED
 
 ## Validation notes
 
-The current JavaScript files pass static syntax checks, and the full source asset tree was compared against the original repository with no missing asset paths. The city model manifest, original vehicle catalogue, safe audio catalogue keys and decoder assets were also checked against the original source.
+The current JavaScript files pass static syntax checks, and the full source asset tree was compared against the original repository with no missing asset paths. After deploying, run `window.PORT_SOLANA_DIAGNOSTICS()` in the browser developer console to collect renderer, asset, civilian, traffic, vehicle and career status. The city model manifest, original vehicle catalogue, safe audio catalogue keys and decoder assets were also checked against the original source.
 
 A static check is not a substitute for opening the newly deployed Apps Script web app in a real browser. Rendering, memory use and Apps Script quota behaviour still need to be confirmed on the target device. This branch is a substantial playable city edition, not a claim that every subsystem of the original game has been ported. Rapier-backed vehicle physics, every original interior and online multiplayer are not currently included.
 
