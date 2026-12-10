@@ -1976,7 +1976,8 @@ function psAccountSanitizeCareer_(input) {
     },
     playerStyle:{
       outfit:/^#[0-9a-f]{6}$/i.test(style.outfit||"")?style.outfit:"#2e8b85",
-      photoLens:num(style.photoLens,0,2,0)
+      photoLens:num(style.photoLens,0,2,0),
+      avatar:/^h\d+_[a-z]+_[mf]\.glb$/i.test(style.avatar||"")?style.avatar:"h16_casual_m.glb"
     },
     properties:properties,
     mission:{
