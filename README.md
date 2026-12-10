@@ -13,9 +13,9 @@ Apps Script serves the page and acts as a private Drive asset gateway. The brows
 
 - Original Three.js engine, original Miami city renderer, and original Miami map/data loader.
 - Original Miami map tiles, road graph, building geometry, land cover, sidewalks, street details, and district data, streamed around the player by the original city renderer.
-- All 22 entries in the original city-model manifest, including hydrants, benches, bins, planters, plants, shrubs, palms, umbrellas, and dumpsters. GLTF/GLB buffers and textures are requested through the private Apps Script asset gateway.
-- Catalogue of 121 civilian pedestrian GLB variations. A smaller set is loaded at a time and rotated as the player explores; all variations are not loaded into memory simultaneously.
-- Original ambience, footsteps, and vehicle recordings, requested on demand. Ambience follows district/day-night context; engine loops follow the selected vehicle type.
+- All 27 original city model files: all 22 manifest entries plus three low-detail variants and two Quaternius plant models. GLTF/GLB buffers and textures are requested through the private Apps Script asset gateway.
+- Catalogue of 120 civilian pedestrian GLB variations across beach, casual, business, nightlife, port, and sport groups. Twelve varied models load initially; further models rotate in eight-file batches as the player explores or spends time in the city. The whole catalogue is never loaded into memory at once.
+- Original ambience, footsteps, vehicle, venue, and civilian voice sound banks. Their compact indexes load at startup; individual audio recordings are fetched on demand. District ambience, surface footsteps, door/retail sounds, horns, and layered engine RPM audio are wired into play.
 - On-foot movement, third-person camera, water/building collision, AZERTY ZQSD, arrow keys, touch movement, and drag-to-look camera control.
 - Drivable garage with compact, sport, SUV, and van vehicle styles, paint choices, engine upgrades, and handling upgrades.
 - Locally simulated traffic and wandering civilian pedestrians.
