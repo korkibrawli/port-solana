@@ -107,7 +107,8 @@ button:disabled{opacity:.55;cursor:wait}
 <script>
 (function(){
 "use strict";
-var canvas=document.getElementById("world"),gl=null,program=null,buffer=null,playerBuffer=null,vehicleBuffer=null,markerBuffer=null,vertexCount=0,payload=null,buildingPolys=[];
+var canvas=document.getElementById("world"),gl=null,program=null,buffer=null,playerBuffer=null,vehicleBuffer=null,markerBuffer=null,trafficBuffer=null,npcBuffer=null,vertexCount=0,payload=null,buildingPolys=[];
+var traffic=[],pedestrians=[];
 var miniCanvas=document.getElementById("minimap"),miniCtx=miniCanvas.getContext("2d");
 var player={x:0,z:0,heading:0,phase:0,moving:false};
 var vehicle={x:0,z:0,heading:0,speed:0,active:false,exists:false};
@@ -971,7 +972,7 @@ function initGL(){
   var fs="precision mediump float;uniform vec3 uFogColor;varying vec3 vNormal;varying vec3 vColor;varying float vDistance;void main(){vec3 n=normalize(vNormal);vec3 sun=normalize(vec3(-0.42,0.86,0.30));float diffuse=max(dot(n,sun),0.0);float hemi=0.38+0.22*max(n.y,0.0);float light=hemi+diffuse*0.72;vec3 lit=vColor*light;float fog=smoothstep(85.0,230.0,vDistance);gl_FragColor=vec4(mix(lit,uFogColor,fog),1.0);}";
   program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,vs));gl.attachShader(program,compile(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program)||"Shader link failed.");
-  gl.useProgram(program);buffer=gl.createBuffer();playerBuffer=gl.createBuffer();vehicleBuffer=gl.createBuffer();markerBuffer=gl.createBuffer();
+  gl.useProgram(program);buffer=gl.createBuffer();playerBuffer=gl.createBuffer();vehicleBuffer=gl.createBuffer();markerBuffer=gl.createBuffer();trafficBuffer=gl.createBuffer();npcBuffer=gl.createBuffer();
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);
 }
 function upload(scene){
@@ -981,6 +982,8 @@ function upload(scene){
   setupPlayer(payload,scene);
   setupVehicle(payload,scene);
   createActivityPoints(payload,scene);
+  setupTraffic(payload,scene);
+  setupPedestrians(payload,scene);
 }
 function identity(){var m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m}
 function multiply(a,b){var o=new Float32Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
@@ -1111,6 +1114,158 @@ function buyUpgrade(kind){
   cash-=cost;garage[key]++;updateGameplayHud();saveLocalGame(true);
 }
 
+
+function setupTraffic(data,scene){
+  traffic=[];
+  var roads=(data.features.roads||[]).filter(function(r){return Number(r.width)>=4.5&&r.points&&r.points.length>=3;});
+  roads.sort(function(a,b){return(Number(b.width)||0)-(Number(a.width)||0);});
+  for(var i=0;i<roads.length&&traffic.length<8;i++){
+    var points=roads[i].points.map(function(p){return{x:p[0]-data.tile.x0,z:p[1]-data.tile.z0};});
+    var length=0;for(var p=0;p<points.length-1;p++)length+=distance2D(points[p].x,points[p].z,points[p+1].x,points[p+1].z);
+    if(length<35)continue;
+    traffic.push({
+      points:points,segment:0,t:.12+(traffic.length%4)*.16,dir:1,
+      speed:3.5+(traffic.length%4)*1.25,
+      paint:[[.72,.22,.16],[.78,.78,.72],[.13,.28,.48],[.72,.58,.27],[.24,.38,.32],[.35,.35,.39],[.66,.66,.61],[.12,.15,.18]][traffic.length]
+    });
+  }
+}
+function updateTraffic(dt){
+  traffic.forEach(function(car){
+    if(!car.points||car.points.length<2)return;
+    var a=car.points[car.segment],b=car.points[car.segment+1];
+    if(!a||!b)return;
+    var len=distance2D(a.x,a.z,b.x,b.z)||1;
+    car.t+=car.dir*car.speed*dt/len;
+    if(car.t>1){car.t=1;car.segment++;if(car.segment>=car.points.length-1){car.segment=car.points.length-2;car.dir=-1;}}
+    if(car.t<0){car.t=0;car.segment--;if(car.segment<0){car.segment=0;car.dir=1;}}
+    a=car.points[car.segment];b=car.points[car.segment+1];
+    car.x=a.x+(b.x-a.x)*car.t;car.z=a.z+(b.z-a.z)*car.t;
+    var dx=(b.x-a.x)*car.dir,dz=(b.z-a.z)*car.dir;
+    car.heading=Math.atan2(-dx,-dz);
+  });
+}
+function makeTrafficVertices(){
+  var P=[],N=[],C=[];
+  traffic.forEach(function(car){
+    addPlayerBox(P,N,C,0,.48,0,1.62,.48,3.45,car.paint);
+    addPlayerBox(P,N,C,0,.86,-.08,1.34,.45,1.75,shade(car.paint,.78));
+    addPlayerBox(P,N,C,0,1.10,-.08,1.22,.08,1.48,shade(car.paint,.62));
+    addPlayerBox(P,N,C,0,.62,-1.76,.28,.12,.06,[.96,.84,.58]);
+    addPlayerBox(P,N,C,0,.59,1.76,.28,.12,.06,[.72,.10,.08]);
+    [-1,1].forEach(function(side){[-1,1].forEach(function(front){addCarWheel(P,N,C,side*.78,.36,front*1.10,.31,.20);});});
+  });
+  var vertices=new Float32Array(P.length/3*9);
+  var vertex=0;
+  traffic.forEach(function(car){
+    // The generated geometry is packed in order per vehicle.
+    var localCount=0; // calculated from the fixed per-vehicle mesh below
+    // Geometry is transformed in a second pass using a car-specific slice.
+  });
+  // Rebuild with explicit per-car batches so each vehicle has its own transform.
+  P=[];N=[];C=[];
+  traffic.forEach(function(car){
+    var p=[],n=[],c=[];
+    addPlayerBox(p,n,c,0,.48,0,1.62,.48,3.45,car.paint);
+    addPlayerBox(p,n,c,0,.86,-.08,1.34,.45,1.75,shade(car.paint,.78));
+    addPlayerBox(p,n,c,0,1.10,-.08,1.22,.08,1.48,shade(car.paint,.62));
+    addPlayerBox(p,n,c,0,.62,-1.76,.28,.12,.06,[.96,.84,.58]);
+    addPlayerBox(p,n,c,0,.59,1.76,.28,.12,.06,[.72,.10,.08]);
+    [-1,1].forEach(function(side){[-1,1].forEach(function(front){addCarWheel(p,n,c,side*.78,.36,front*1.10,.31,.20);});});
+    var cs=Math.cos(car.heading||0),sn=Math.sin(car.heading||0);
+    for(var i=0,v=0;i<p.length;i+=3,v+=9){
+      var lx=p[i],ly=p[i+1],lz=p[i+2];
+      P.push(car.x+lx*cs+lz*sn,ly,car.z-lx*sn+lz*cs);
+      var nx=n[i],ny=n[i+1],nz=n[i+2];
+      N.push(nx*cs+nz*sn,ny,-nx*sn+nz*cs);
+      C.push(c[i],c[i+1],c[i+2]);
+    }
+  });
+  var packed=new Float32Array(P.length/3*9);
+  for(var i=0,v=0;i<P.length;i+=3,v+=9){packed[v]=P[i];packed[v+1]=P[i+1];packed[v+2]=P[i+2];packed[v+3]=N[i];packed[v+4]=N[i+1];packed[v+5]=N[i+2];packed[v+6]=C[i];packed[v+7]=C[i+1];packed[v+8]=C[i+2];}
+  return{vertices:packed,count:P.length/3};
+}
+function setupPedestrians(data,scene){
+  pedestrians=[];
+  var roads=data.features.roads||[];
+  for(var i=0;i<roads.length&&pedestrians.length<10;i++){
+    var road=roads[i],points=road.points||[];
+    if(points.length<2)continue;
+    for(var j=0;j<points.length-1&&pedestrians.length<10;j++){
+      var a=points[j],b=points[j+1],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+      if(len<18)continue;
+      var side=pedestrians.length%2===0?1:-1,offset=(Number(road.width)||4)*.5+2.3;
+      var nx=-dz/len*offset*side,nz=dx/len*offset*side;
+      var ax=a[0]-data.tile.x0+nx,az=a[1]-data.tile.z0+nz;
+      var bx=b[0]-data.tile.x0+nx,bz=b[1]-data.tile.z0+nz;
+      if(!safeWorldPoint(ax,az)||!safeWorldPoint(bx,bz))continue;
+      var t=(pedestrians.length%4)*.19;
+      pedestrians.push({
+        ax:ax,az:az,bx:bx,bz:bz,t:t,dir:1,speed:.45+(pedestrians.length%3)*.12,
+        phase:pedestrians.length*.7,shirt:[[.13,.48,.52],[.62,.29,.20],[.24,.36,.58],[.72,.57,.28],[.40,.48,.34]][pedestrians.length%5],
+        pants:[.12,.16,.19]
+      });
+    }
+  }
+  if(pedestrians.length<4){
+    for(var k=0;k<4;k++){
+      var a=k*Math.PI/2,x=scene.spawn[0]+Math.cos(a)*8,z=scene.spawn[2]+Math.sin(a)*8;
+      if(safeWorldPoint(x,z))pedestrians.push({ax:x,az:z,bx:x+Math.cos(a+1)*5,bz:z+Math.sin(a+1)*5,t:k*.2,dir:1,speed:.35,phase:k,shirt:[.24,.44,.52],pants:[.12,.16,.19]});
+    }
+  }
+}
+function updatePedestrians(dt){
+  pedestrians.forEach(function(npc){
+    var len=distance2D(npc.ax,npc.az,npc.bx,npc.bz)||1;
+    npc.t+=npc.dir*npc.speed*dt/len;
+    if(npc.t>1){npc.t=1;npc.dir=-1;}if(npc.t<0){npc.t=0;npc.dir=1;}
+    npc.x=npc.ax+(npc.bx-npc.ax)*npc.t;npc.z=npc.az+(npc.bz-npc.az)*npc.t;
+    npc.heading=Math.atan2(-(npc.bx-npc.ax)*npc.dir,-(npc.bz-npc.az)*npc.dir);
+    npc.phase+=dt*5;
+  });
+}
+function makePedestrianVertices(){
+  var P=[],N=[],C=[];
+  pedestrians.forEach(function(npc){
+    var step=Math.sin(npc.phase)*.14,bob=Math.abs(Math.sin(npc.phase*2))*.035;
+    [-1,1].forEach(function(side){
+      var swing=side<0?step:-step,x=side*.12;
+      addPlayerSegment(P,N,C,[x,.88,0],[x,.47,swing*.5],.075,.12,npc.pants);
+      addPlayerSegment(P,N,C,[x,.47,swing*.5],[x,.13,swing],.065,.10,npc.pants);
+      addPlayerBox(P,N,C,x,.09,swing-.08,.18,.12,.25,[.09,.11,.12]);
+    });
+    addPlayerBox(P,N,C,0,1.24+bob,0,.43,.62,.25,npc.shirt);
+    addPlayerSphere(P,N,C,0,1.80+bob,0,.17,[.68,.49,.36]);
+    addPlayerBox(P,N,C,0,1.94+bob,.01,.27,.07,.25,[.10,.09,.08]);
+  });
+  var packed=new Float32Array(P.length/3*9),offset=0;
+  pedestrians.forEach(function(npc){
+    var localP=[],localN=[],localC=[];
+    var step=Math.sin(npc.phase)*.14,bob=Math.abs(Math.sin(npc.phase*2))*.035;
+    [-1,1].forEach(function(side){
+      var swing=side<0?step:-step,x=side*.12;
+      addPlayerSegment(localP,localN,localC,[x,.88,0],[x,.47,swing*.5],.075,.12,npc.pants);
+      addPlayerSegment(localP,localN,localC,[x,.47,swing*.5],[x,.13,swing],.065,.10,npc.pants);
+      addPlayerBox(localP,localN,localC,x,.09,swing-.08,.18,.12,.25,[.09,.11,.12]);
+    });
+    addPlayerBox(localP,localN,localC,0,1.24+bob,0,.43,.62,.25,npc.shirt);
+    addPlayerSphere(localP,localN,localC,0,1.80+bob,0,.17,[.68,.49,.36]);
+    addPlayerBox(localP,localN,localC,0,1.94+bob,.01,.27,.07,.25,[.10,.09,.08]);
+    var cs=Math.cos(npc.heading||0),sn=Math.sin(npc.heading||0);
+    for(var i=0,v=0;i<localP.length;i+=3,v+=9){
+      var lx=localP[i],ly=localP[i+1],lz=localP[i+2];
+      packed[offset+v]=npc.x+lx*cs+lz*sn;packed[offset+v+1]=ly;packed[offset+v+2]=npc.z-lx*sn+lz*cs;
+      var nx=localN[i],ny=localN[i+1],nz=localN[i+2];
+      packed[offset+v+3]=nx*cs+nz*sn;packed[offset+v+4]=ny;packed[offset+v+5]=-nx*sn+nz*cs;
+      packed[offset+v+6]=localC[i];packed[offset+v+7]=localC[i+1];packed[offset+v+8]=localC[i+2];
+    }
+    offset+=localP.length/3*9;
+  });
+  var total=offset?offset/9:0;
+  var finalVertices=packed.subarray(0,total*9);
+  return{vertices:finalVertices,count:total};
+}
+
 function frame(now){
   if(!gl||!program||!vertexCount)return;
   now=now||performance.now();
@@ -1118,6 +1273,7 @@ function frame(now){
   lastFrame=now;
   if(!paused){
     if(vehicle.active)updateVehicle(dt);else updatePlayer(dt);
+    updateTraffic(dt);updatePedestrians(dt);
     updateActivities();
     checkWorldStreaming(now);
   }
@@ -1142,6 +1298,10 @@ function frame(now){
     gl.bindBuffer(gl.ARRAY_BUFFER,vehicleBuffer);gl.bufferData(gl.ARRAY_BUFFER,car.vertices,gl.DYNAMIC_DRAW);
     bindGeometryAttributes(vehicleBuffer);gl.drawArrays(gl.TRIANGLES,0,car.count);
   }
+  var trafficMesh=makeTrafficVertices();
+  if(trafficMesh.count){gl.bindBuffer(gl.ARRAY_BUFFER,trafficBuffer);gl.bufferData(gl.ARRAY_BUFFER,trafficMesh.vertices,gl.DYNAMIC_DRAW);bindGeometryAttributes(trafficBuffer);gl.drawArrays(gl.TRIANGLES,0,trafficMesh.count);}
+  var npcMesh=makePedestrianVertices();
+  if(npcMesh.count){gl.bindBuffer(gl.ARRAY_BUFFER,npcBuffer);gl.bufferData(gl.ARRAY_BUFFER,npcMesh.vertices,gl.DYNAMIC_DRAW);bindGeometryAttributes(npcBuffer);gl.drawArrays(gl.TRIANGLES,0,npcMesh.count);}
   var markers=makeActivityVertices();
   if(markers.count){
     gl.bindBuffer(gl.ARRAY_BUFFER,markerBuffer);gl.bufferData(gl.ARRAY_BUFFER,markers.vertices,gl.DYNAMIC_DRAW);
