@@ -41,6 +41,11 @@ function psNormalizeAssetPath_(input) {
   const allowed = /^(city|env|miami|humans|audio|characters)\//.test(path) ||
     /^(index-D9wqGt8m\.js|city-Cwog6g1X\.js|data-BShRbP5B\.js|devProvider-BNdltIcC\.js|elevated-DSxnYlI1\.js|index-CqK05b1a\.css)$/.test(path);
   if (!allowed) throw new Error("Asset path is outside the PORT SOLANA library.");
+  if (/^audio\/combat\//i.test(path) ||
+      /^characters\/Soldier\.glb$/i.test(path) ||
+      /^humans\/cop\d+_/i.test(path)) {
+    throw new Error("This asset category is not available in the civilian city edition.");
+  }
   return path;
 }
 
@@ -181,6 +186,44 @@ function apiGetOriginalRuntimeModules() {
     modules: output,
     totalBytes: output.reduce(function(sum, item) { return sum + item.byteLength; }, 0)
   };
+}
+
+
+/**
+ * Returns the original civilian pedestrian catalogue. The large GLB files
+ * are not sent here; each is requested separately only when the city needs it.
+ */
+function apiListOriginalHumanAssets() {
+  const cache = CacheService.getScriptCache();
+  const cacheKey = "ps:original:civilian-humans:v1";
+  const cached = cache.get(cacheKey);
+  if (cached) return JSON.parse(cached);
+
+  const url = "https://api.github.com/repos/" +
+    PS_ORIGINAL_SOURCE.repo + "/git/trees/" + PS_ORIGINAL_SOURCE.branch + "?recursive=1";
+  const response = UrlFetchApp.fetch(url, {
+    muteHttpExceptions: true,
+    followRedirects: true,
+    headers: { "User-Agent": "PORT-SOLANA-Apps-Script-Asset-Catalog" }
+  });
+  if (response.getResponseCode() !== 200) {
+    throw new Error("Could not read the original civilian model catalogue.");
+  }
+
+  const tree = JSON.parse(response.getContentText("UTF-8")).tree || [];
+  const paths = tree.filter(function(item) {
+    return item.type === "blob" &&
+      /^assets\/humans\/h\d+_[a-z]+_[mf]\.glb$/i.test(item.path);
+  }).map(function(item) {
+    return item.path.replace(/^assets\/humans\//, "");
+  }).sort();
+  const result = {
+    ok: true,
+    count: paths.length,
+    models: paths
+  };
+  cache.put(cacheKey, JSON.stringify(result), 21600);
+  return result;
 }
 
 /** Run once from the editor to verify the original renderer files can be mirrored into Drive. */
