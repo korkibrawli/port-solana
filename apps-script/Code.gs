@@ -1755,13 +1755,26 @@ const PS_ACCOUNT_CONFIG = Object.freeze({
 
 const PS_ACCOUNT_SHEETS = Object.freeze({
   Users: ["userId","username","usernameKey","createdAt","passwordSalt","passwordHash","status"],
-  CareerSaves: ["userId","username","snapshotJson","updatedAt","revision"]
+  CareerSaves: ["userId","username","snapshotJson","updatedAt","revision"],
+  Leaderboard: ["userId","username","score","level","xp","deliveries","taxiFares","races","tokens","photos","achievements","updatedAt"]
 });
+
+const PS_ACCOUNT_ACHIEVEMENTS = Object.freeze([
+  "first_delivery","courier_10","taxi_first","taxi_pro","first_race","race_ace",
+  "token_collector","token_master","photo_first","photo_enthusiast","property_owner",
+  "property_tycoon","garage_full","engineer","urban_explorer","road_tripper","level_five","level_ten"
+]);
 
 function psAccountDatabase_() {
   const properties = PropertiesService.getScriptProperties();
   let id = properties.getProperty("PORT_SOLANA_ACCOUNT_DB_ID");
-  if (id) return SpreadsheetApp.openById(id);
+  if (id) {
+    const existing = SpreadsheetApp.openById(id);
+    Object.keys(PS_ACCOUNT_SHEETS).forEach(function(name) {
+      psAccountEnsureSheet_(existing, name, PS_ACCOUNT_SHEETS[name]);
+    });
+    return existing;
+  }
 
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -1934,6 +1947,109 @@ function apiAccountLogout(payload) {
   return{ok:true};
 }
 
+
+/** Store a single safe public career summary for the signed-in player. */
+function apiAccountSubmitLeaderboard(payload) {
+  const user = psAccountGetSessionUser_(payload && payload.sessionToken);
+  const userId = String(user.values[0]);
+  const username = String(user.values[1]).slice(0, 18);
+  const careerSheet = psAccountSheet_("CareerSaves");
+  const lastCareerRow = careerSheet.getLastRow();
+  if (lastCareerRow < 2) throw new Error("Save your career to the cloud before entering the leaderboard.");
+
+  const careerRows = careerSheet.getRange(2, 1, lastCareerRow - 1, 5).getValues();
+  let snapshot = null;
+  for (let i = 0; i < careerRows.length; i++) {
+    if (String(careerRows[i][0]) === userId) {
+      try { snapshot = JSON.parse(String(careerRows[i][2])); }
+      catch (error) { throw new Error("Your saved career is damaged."); }
+      break;
+    }
+  }
+  if (!snapshot) throw new Error("Save your career to the cloud before entering the leaderboard.");
+  const clean = psAccountSanitizeCareer_(snapshot);
+  const stats = clean.stats;
+  const score = Math.round(
+    clean.xp + clean.level * 250 +
+    stats.deliveries * 60 + stats.taxiFares * 80 + stats.races * 100 +
+    stats.tokens * 15 + stats.photos * 40 +
+    clean.properties.length * 150 + clean.achievements.length * 200 +
+    Math.floor((stats.walkMeters + stats.driveMeters) / 100)
+  );
+  const values = [
+    userId, username, score, clean.level, clean.xp, stats.deliveries,
+    stats.taxiFares, stats.races, stats.tokens, stats.photos,
+    clean.achievements.length, new Date().toISOString()
+  ];
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sheet = psAccountSheet_("Leaderboard");
+    const last = sheet.getLastRow();
+    let row = 0;
+    if (last >= 2) {
+      const ids = sheet.getRange(2, 1, last - 1, 1).getValues();
+      for (let i = 0; i < ids.length; i++) {
+        if (String(ids[i][0]) === userId) { row = i + 2; break; }
+      }
+    }
+    if (row) sheet.getRange(row, 1, 1, values.length).setValues([values]);
+    else sheet.appendRow(values);
+  } finally {
+    lock.releaseLock();
+  }
+  return { ok: true, score: score, level: clean.level, achievements: clean.achievements.length };
+}
+
+/** Return a public top-50 civilian career ranking; no email or personal details are exposed. */
+function apiAccountGetLeaderboard(payload) {
+  psAccountGetSessionUser_(payload && payload.sessionToken);
+  const sheet = psAccountSheet_("Leaderboard");
+  const last = sheet.getLastRow();
+  if (last < 2) return { ok: true, entries: [], currentUserRank: 0 };
+  const rows = sheet.getRange(2, 1, last - 1, 12).getValues();
+  const entries = rows.map(function(row) {
+    return {
+      userId: String(row[0]),
+      username: String(row[1]).slice(0, 18),
+      score: Number(row[2]) || 0,
+      level: Number(row[3]) || 1,
+      xp: Number(row[4]) || 0,
+      deliveries: Number(row[5]) || 0,
+      taxiFares: Number(row[6]) || 0,
+      races: Number(row[7]) || 0,
+      tokens: Number(row[8]) || 0,
+      photos: Number(row[9]) || 0,
+      achievements: Number(row[10]) || 0,
+      updatedAt: String(row[11] || "")
+    };
+  });
+  entries.sort(function(a, b) {
+    return b.score - a.score || b.level - a.level || b.xp - a.xp;
+  });
+  const currentUserId = psAccountGetSessionUser_(payload && payload.sessionToken).values[0];
+  const position = entries.findIndex(function(entry) { return entry.userId === String(currentUserId); });
+  return {
+    ok: true,
+    entries: entries.slice(0, 50).map(function(entry, index) {
+      return {
+        rank: index + 1,
+        username: entry.username,
+        score: entry.score,
+        level: entry.level,
+        deliveries: entry.deliveries,
+        taxiFares: entry.taxiFares,
+        races: entry.races,
+        tokens: entry.tokens,
+        photos: entry.photos,
+        achievements: entry.achievements
+      };
+    }),
+    currentUserRank: position < 0 ? 0 : position + 1
+  };
+}
+
 function psAccountSanitizeCareer_(input) {
   if(!input||typeof input!=="object"||Array.isArray(input))throw new Error("Career save is missing.");
   function num(value,min,max,fallback){
@@ -1966,8 +2082,11 @@ function psAccountSanitizeCareer_(input) {
       taxiFares:num(stats.taxiFares,0,10000000,0),
       races:num(stats.races,0,10000000,0),
       tokens:num(stats.tokens,0,10000000,0),
-      photos:num(stats.photos,0,10000000,0)
+      photos:num(stats.photos,0,10000000,0),
+      walkMeters:num(stats.walkMeters,0,1000000000,0),
+      driveMeters:num(stats.driveMeters,0,1000000000,0)
     },
+    achievements:Array.isArray(input.achievements)?Array.from(new Set(input.achievements.filter(id=>PS_ACCOUNT_ACHIEVEMENTS.includes(id)))).slice(0,PS_ACCOUNT_ACHIEVEMENTS.length):[],
     garage:{
       owned:owned.length?owned:["compact"],
       selected:owned.includes(g.selected)?g.selected:"compact",
