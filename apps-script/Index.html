@@ -111,7 +111,8 @@ var canvas=document.getElementById("world"),gl=null,program=null,buffer=null,pla
 var miniCanvas=document.getElementById("minimap"),miniCtx=miniCanvas.getContext("2d");
 var player={x:0,z:0,heading:0,phase:0,moving:false};
 var vehicle={x:0,z:0,heading:0,speed:0,active:false,exists:false};
-var keys=Object.create(null),worldSize=200,lastFrame=0,lastHudUpdate=0,lastMiniUpdate=0;
+var keys=Object.create(null),worldSize=600,lastFrame=0,lastHudUpdate=0,lastMiniUpdate=0;
+var cachedModelAssets=null,streamInFlight=false,lastStreamCheck=0,loadedCenterKey=null;
 var cash=500,missionTargets=[],missionIndex=0,missionState="available",collectibles=[],paused=false;
 var $=function(id){return document.getElementById(id)};
 var yaw=.72,pitch=.48,distance=22,target=[100,0,100],drag=null,loopStarted=false;
@@ -934,6 +935,7 @@ function frame(now){
   if(!paused){
     if(vehicle.active)updateVehicle(dt);else updatePlayer(dt);
     updateActivities();
+    checkWorldStreaming(now);
   }
   updateDayNight(now);
   var activeX=vehicle.active?vehicle.x:player.x,activeZ=vehicle.active?vehicle.z:player.z;
@@ -965,8 +967,38 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 function resetCamera(){yaw=vehicle.active?0:.72;pitch=vehicle.active?.31:.48;distance=vehicle.active?17:22;if(payload){target=[vehicle.active?vehicle.x:player.x,vehicle.active?1.35:1.12,vehicle.active?vehicle.z:player.z]}}
-function finishWorldLoad(data,modelAssets,assetNote){
+function captureWorldState(){
+  if(!payload)return null;
+  var oldX0=Number(payload.tile.x0)||0,oldZ0=Number(payload.tile.z0)||0;
+  return{
+    player:{x:oldX0+player.x,z:oldZ0+player.z,heading:player.heading,phase:player.phase},
+    vehicle:{x:oldX0+vehicle.x,z:oldZ0+vehicle.z,heading:vehicle.heading,speed:vehicle.speed,active:vehicle.active,exists:vehicle.exists},
+    missionTargets:missionTargets.map(function(t){return{x:oldX0+t.x,z:oldZ0+t.z}}),
+    collectibles:collectibles.map(function(t){return{x:oldX0+t.x,z:oldZ0+t.z,found:t.found}}),
+    missionIndex:missionIndex,missionState:missionState,cash:cash
+  };
+}
+function restoreWorldState(state,data){
+  if(!state)return;
+  var newX0=Number(data.tile.x0)||0,newZ0=Number(data.tile.z0)||0;
+  player.x=state.player.x-newX0;player.z=state.player.z-newZ0;
+  player.heading=state.player.heading;player.phase=state.player.phase;player.moving=false;
+  vehicle.x=state.vehicle.x-newX0;vehicle.z=state.vehicle.z-newZ0;
+  vehicle.heading=state.vehicle.heading;vehicle.speed=state.vehicle.speed;
+  vehicle.active=state.vehicle.active;vehicle.exists=state.vehicle.exists;
+  missionTargets=state.missionTargets.map(function(t){return{x:t.x-newX0,z:t.z-newZ0}});
+  collectibles=state.collectibles.map(function(t){return{x:t.x-newX0,z:t.z-newZ0,found:t.found}});
+  missionIndex=state.missionIndex;missionState=state.missionState;cash=state.cash;
+  target=[vehicle.active?vehicle.x:player.x,vehicle.active?1.35:1.12,vehicle.active?vehicle.z:player.z];
+  updateGameplayHud();
+  $("playerPosition").textContent=player.x.toFixed(1)+" m · "+player.z.toFixed(1)+" m";
+  $("vehicleState").textContent=vehicle.active?"DRIVING":"PARKED";
+}
+function finishWorldLoad(data,modelAssets,assetNote,preservedState){
   var scene=buildScene(data,modelAssets);upload(scene);
+  if(preservedState)restoreWorldState(preservedState,data);
+  loadedCenterKey=data.tile.centerKey||data.tile.key;
+  streamInFlight=false;
   status("rpc","CONNECTED","good");status("tileStatus","LOADED","good");status("renderStatus","3D RENDERING","good");
   var placement=scene.originalModels||{palms:0,bushes:0};
   if(modelAssets&&(placement.palms+placement.bushes)>0){
@@ -974,24 +1006,33 @@ function finishWorldLoad(data,modelAssets,assetNote){
   }else{
     status("modelStatus","PROCEDURAL FALLBACK","wait");
   }
-  $("tileTag").textContent="MIAMI · TILE "+data.tile.key;$("viewTag").textContent="WORLD VIEW · 3D";
+  $("tileTag").textContent="MIAMI · AREA "+loadedCenterKey;$("viewTag").textContent="WORLD VIEW · 3D";
   $("fileSize").textContent=(JSON.stringify(data).length).toLocaleString()+" chars";
   $("buildings").textContent=data.counts.buildings;$("roads").textContent=data.counts.roads;
   $("landcover").textContent=data.counts.landcover;$("props").textContent=data.counts.props;
-  $("detail").textContent=(assetNote||"Original environment assets loaded.")+" Walk around, find the parked sedan, press E to drive, or accept a courier job with E. Collect gold city tokens for bonus cash.";
-  $("credit").textContent=(data.attribution||"Original Miami map data.")+" · One-tile beta: features and jobs reset on reload.";
+  $("detail").textContent=(assetNote||"Original environment assets loaded.")+" Explore the streamed Miami blocks, drive, complete city jobs and collect tokens.";
+  $("credit").textContent=(data.attribution||"Original Miami map data.")+" · Original tile window: "+data.counts.loadedTiles+" adjacent tiles.";
   $("reload").disabled=false;resetCamera();if(!loopStarted){loopStarted=true;frame();}
 }
-function load(){
-  $("reload").disabled=true;status("rpc","REQUESTING","wait");status("tileStatus","LOADING","wait");status("renderStatus","WAITING","wait");status("modelStatus","WAITING","wait");
-  $("detail").textContent="Resolving the original Miami world chunk from Drive…";
+function load(centerKey,isStreaming){
+  if(streamInFlight)return;
+  var preservedState=captureWorldState();
+  var requestedKey=centerKey||(loadedCenterKey||"17_-1");
+  streamInFlight=true;
+  $("reload").disabled=true;
+  if(!isStreaming){status("rpc","REQUESTING","wait");status("tileStatus","LOADING","wait");status("renderStatus","WAITING","wait");status("modelStatus","WAITING","wait");}
+  $("detail").textContent=isStreaming?"Streaming the next original Miami area…":"Loading the original Miami world and surrounding city blocks…";
   google.script.run.withSuccessHandler(function(data){
     try{
-      if(!data||!data.ok||!data.tile||!data.features)throw new Error("The 3D world endpoint returned an incomplete chunk.");
+      if(!data||!data.ok||!data.tile||!data.features)throw new Error("The 3D world window endpoint returned an incomplete area.");
       payload=data;
       if(!gl)initGL();
+      if(cachedModelAssets){
+        finishWorldLoad(data,cachedModelAssets,"Original GLB environment models loaded.",preservedState);
+        return;
+      }
       status("rpc","CONNECTED","good");status("tileStatus","LOADED","good");status("modelStatus","LOADING ORIGINAL GLBS","wait");
-      $("detail").textContent="Loading the selected original palm and landscape models…";
+      $("detail").textContent="Loading original palm and landscape models…";
       google.script.run.withSuccessHandler(function(assetResult){
         try{
           if(!assetResult||!assetResult.ok||!Array.isArray(assetResult.models))throw new Error("The original model endpoint returned an incomplete response.");
@@ -1000,33 +1041,48 @@ function load(){
             try{
               if(asset.path==="city/models/kenney_tree_palmDetailedTall/tree_palmDetailedTall.glb")models.palm=parseGlbModel(asset);
               else if(asset.path==="city/models/kenney_plant_bushLarge/plant_bushLarge.glb")models.bush=parseGlbModel(asset);
-            }catch(modelError){modelErrors.push(modelError&&modelError.message?modelError.message:String(modelError))}
+            }catch(modelError){modelErrors.push(modelError&&modelError.message?modelError.message:String(modelError));}
           });
           if(!models.palm&&!models.bush)throw new Error(modelErrors.join("; ")||"No selected original models could be parsed.");
+          cachedModelAssets=models;
           var loadedCount=(models.palm?1:0)+(models.bush?1:0);
           var note="Loaded "+loadedCount+" original GLB model"+(loadedCount===1?"":"s")+".";
           if(modelErrors.length)note+=" One model was skipped: "+modelErrors.join("; ")+".";
-          finishWorldLoad(data,models,note);
+          finishWorldLoad(data,models,note,preservedState);
         }catch(assetError){
           console.error(assetError);
-          finishWorldLoad(data,null,"Original models could not be rendered; the procedural world fallback is active. "+(assetError.message||String(assetError))+".");
+          finishWorldLoad(data,null,"Original models could not be rendered; the procedural fallback is active. "+(assetError.message||String(assetError))+".",preservedState);
         }
       }).withFailureHandler(function(assetError){
         console.error(assetError);
-        finishWorldLoad(data,null,"Original model delivery failed; the procedural world fallback is active. "+(assetError&&assetError.message?assetError.message:"Unknown asset error")+".");
+        finishWorldLoad(data,null,"Original model delivery failed; procedural scenery is active. "+(assetError&&assetError.message?assetError.message:"Unknown asset error")+".",preservedState);
       }).apiGetMiamiModelAssets([
         "city/models/kenney_tree_palmDetailedTall/tree_palmDetailedTall.glb",
         "city/models/kenney_plant_bushLarge/plant_bushLarge.glb"
       ]);
     }catch(error){
-      status("renderStatus","FAILED","bad");$("detail").textContent=error&&error.message?error.message:String(error);
+      streamInFlight=false;
+      if(!isStreaming)status("renderStatus","FAILED","bad");
+      $("detail").textContent=error&&error.message?error.message:String(error);
       $("reload").disabled=false;console.error(error);
     }
   }).withFailureHandler(function(error){
-    status("rpc","FAILED","bad");status("tileStatus","FAILED","bad");
-    $("detail").textContent=error&&error.message?error.message:"Apps Script could not load the original world chunk.";
+    streamInFlight=false;
+    if(!isStreaming){status("rpc","FAILED","bad");status("tileStatus","FAILED","bad");}
+    $("detail").textContent=isStreaming
+      ?"The next area could not be loaded. The current area remains playable. "+(error&&error.message?error.message:"")
+      :(error&&error.message?error.message:"Apps Script could not load the original world area.");
     $("reload").disabled=false;
-  }).apiGetMiamiWorldTile("17_-1");
+  }).apiGetMiamiWorldWindow(requestedKey,1);
+}
+function checkWorldStreaming(now){
+  if(!payload||streamInFlight||paused||now-lastStreamCheck<450)return;
+  lastStreamCheck=now;
+  var tileSize=Number(payload.tile.sourceTileSize)||200;
+  var px=vehicle.active?vehicle.x:player.x,pz=vehicle.active?vehicle.z:player.z;
+  var worldX=(Number(payload.tile.x0)||0)+px,worldZ=(Number(payload.tile.z0)||0)+pz;
+  var key=Math.floor(worldX/tileSize)+"_"+Math.floor(worldZ/tileSize);
+  if(key!==loadedCenterKey)load(key,true);
 }
 canvas.addEventListener("pointerdown",function(e){drag={x:e.clientX,y:e.clientY};canvas.classList.add("dragging");canvas.setPointerCapture(e.pointerId)});
 canvas.addEventListener("pointermove",function(e){if(!drag)return;var dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;yaw-=dx*.006;pitch=Math.max(.12,Math.min(1.15,pitch+dy*.005));});
@@ -1046,7 +1102,7 @@ window.addEventListener("keyup",function(e){var k=String(e.key||"").toLowerCase(
 window.addEventListener("blur",function(){keys=Object.create(null);player.moving=false});
 document.addEventListener("visibilitychange",function(){if(document.hidden){keys=Object.create(null);player.moving=false}});
 window.addEventListener("resize",function(){});
-load();
+load("17_-1",false);
 })();
 </script>
 </body>
