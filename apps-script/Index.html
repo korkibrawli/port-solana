@@ -296,9 +296,9 @@ function groundAt(x,z){
  if(worldData&&typeof worldData.groundHeightAt==="function"){const h=worldData.groundHeightAt(x,z,100);return Number.isFinite(h)?h:0;}
  return 0;
 }
-function isSafeLand(x,z){
+function isSafeLand(x,z,radius){
  if(worldData&&typeof worldData.isWater==="function"&&worldData.isWater(x,z))return false;
- if(buildingBuckets.size&&hitsBuilding(x,z,.65))return false;
+ if(buildingBuckets.size&&hitsBuilding(x,z,Number(radius)||.65))return false;
  return true;
 }
 function randomRoadPoint(center,radius){
@@ -508,7 +508,8 @@ function createJobPoints(kind){
  const targets=[];
  for(let i=0;i<(kind==="taxi"?2:3);i++){
   const center=i===0?player.position:targets[i-1];
-  const point=randomRoadPoint(center,kind==="race"?600:450).position;
+  const radius=kind==="race"?600:kind==="sightseeing"?360:450;
+  const point=kind==="sightseeing"?randomSidewalkPoint(center,radius):randomRoadPoint(center,radius).position;
   targets.push(point);
  }
  return targets;
@@ -517,22 +518,31 @@ function startJob(kind){
  if(!worldReady)return;
  mission={kind:kind,active:true,index:0,startedAt:performance.now(),duration:kind==="race"?120000:0,targets:createJobPoints(kind)};
  removeJobMarkers();
- mission.targets.forEach((p,i)=>jobMarkers.push(add3DMarker(p,kind==="race"?0xffad60:0x40e5cd,(i+1).toString())));
+ mission.targets.forEach((p,i)=>jobMarkers.push(add3DMarker(p,kind==="race"?0xffad60:kind==="sightseeing"?0xffd36a:0x40e5cd,(i+1).toString())));
  closeMenu();updateHud();notify(kind.toUpperCase()+" STARTED · FOLLOW THE CITY MARKERS");saveGame(true);
 }
 function removeJobMarkers(){jobMarkers.forEach(m=>scene.remove(m));jobMarkers=[];}
 function completeCheckpoint(){
  if(!mission.active)return;
- const pay=mission.kind==="taxi"?190:mission.kind==="race"?135:160;
- cash+=pay;addXP(mission.kind==="race"?140:100);
- if(mission.kind==="taxi")stats.taxiFares++;else if(mission.kind==="race")stats.races++;else stats.deliveries++;
+ const basePay=mission.kind==="taxi"?190:mission.kind==="race"?135:mission.kind==="sightseeing"?95:160;
+ const cameraBonus=mission.kind==="sightseeing"?playerStyle.photoLens*25:0;
+ const pay=basePay+cameraBonus;
+ cash+=pay;
+ addXP(mission.kind==="race"?140:mission.kind==="sightseeing"?125:100);
+ if(mission.kind==="taxi")stats.taxiFares++;
+ else if(mission.kind==="race")stats.races++;
+ else if(mission.kind==="sightseeing")stats.photos++;
+ else stats.deliveries++;
  mission.index++;
  if(mission.index>=mission.targets.length){
-  mission.active=false;const bonus=mission.kind==="race"?350:mission.kind==="taxi"?260:300;cash+=bonus;addXP(150);
-  notify("ROUTE COMPLETE · +$"+(pay*mission.targets.length+bonus));removeJobMarkers();
+  mission.active=false;
+  const bonus=mission.kind==="race"?350:mission.kind==="taxi"?260:mission.kind==="sightseeing"?220:300;
+  cash+=bonus;addXP(150);
+  notify("ROUTE COMPLETE · "+(pay*mission.targets.length+bonus)+" CREDITS EARNED");
+  removeJobMarkers();
  }else{
   if(jobMarkers[mission.index-1])scene.remove(jobMarkers[mission.index-1]);
-  notify("CHECKPOINT COMPLETE · +$"+pay);
+  notify((mission.kind==="sightseeing"?"PHOTO LOCATION CAPTURED":"CHECKPOINT COMPLETE")+" · "+pay+" CREDITS");
  }
  updateHud();saveGame(true);
 }
@@ -582,7 +592,7 @@ function updateDriving(dt){
  vehicle.heading+=steering*turn*dt*(vehicle.speed>=0?1:-1);
  const dx=-Math.sin(vehicle.heading)*vehicle.speed*dt,dz=-Math.cos(vehicle.heading)*vehicle.speed*dt;
  const x=vehicle.position.x+dx,z=vehicle.position.z+dz;
- if(isSafeLand(x,z)){vehicle.position.x=x;vehicle.position.z=z;vehicle.position.y=groundAt(x,z);}else vehicle.speed=0;
+ if(isSafeLand(x,z,2.1)){vehicle.position.x=x;vehicle.position.z=z;vehicle.position.y=groundAt(x,z);}else vehicle.speed=0;
  if(vehicleMesh){vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;}
 }
 function syncActivePosition(){
@@ -602,6 +612,10 @@ function updateTime(dt){
  const night=worldDay<5.5||worldDay>19.5;
  const sunStrength=night?.16:worldDay<7?1.0:worldDay>17?Math.max(.18,(24-worldDay)/6):1.0;
  if(sunLight)sunLight.intensity=2.0*sunStrength;
+ if(scene&&scene.background&&scene.fog){
+  const tint=night?0x10243a:worldDay<7||worldDay>17?0xb78b79:0x9fc3ce;
+  scene.background.set(tint);scene.fog.color.set(tint);
+ }
  $("dayHud").textContent=(night?"NIGHT":"DAY")+" · "+String(Math.floor(worldDay)).padStart(2,"0")+":"+String(Math.floor((worldDay%1)*60)).padStart(2,"0");
 }
 let sunLight=null,ambientSound=null,engineIdle=null,engineMove=null;
@@ -641,13 +655,30 @@ function updateAudio(){
 function interact(){
  if(vehicle.active){
   vehicle.active=false;player.position.copy(vehicle.position);player.heading=vehicle.heading;cameraDistance=15;
-  if(playerModel)playerModel.visible=true;notify("EXITED VEHICLE");updateHud();return;
+  if(playerModel)playerModel.visible=true;
+  notify("EXITED VEHICLE");updateHud();return;
  }
  if(vehicle.position.distanceTo(player.position)<7){
-  vehicle.active=true;vehicle.speed=0;if(playerModel)playerModel.visible=false;cameraDistance=19;playOneShot("audio/vehicles/car_start_01.ogg",.55);notify("VEHICLE READY · Z ACCELERATE · Q/D STEER");updateHud();return;
+  vehicle.active=true;vehicle.speed=0;
+  if(playerModel)playerModel.visible=false;
+  cameraDistance=19;playOneShot("audio/vehicles/car_start_01.ogg",.55);
+  notify("VEHICLE READY · Z ACCELERATE · Q/D STEER");updateHud();return;
  }
- if(mission.active&&mission.targets[mission.index]&&player.position.distanceTo(mission.targets[mission.index])<12){completeCheckpoint();return;}
- notify("Walk up to your car, or choose an activity from CITY JOBS.");
+ if(mission.active&&mission.targets[mission.index]&&player.position.distanceTo(mission.targets[mission.index])<12){
+  completeCheckpoint();return;
+ }
+ const storefronts=(worldData&&worldData.storefronts||[]).filter(item=>Number.isFinite(item.x)&&Number.isFinite(item.z));
+ let nearest=null;
+ storefronts.forEach(item=>{
+  const d=Math.hypot(item.x-player.position.x,item.z-player.position.z);
+  if(!nearest||d<nearest.d)nearest={item:item,d:d};
+ });
+ if(nearest&&nearest.d<28){
+  openMenu("shops");
+  notify("WELCOME · "+(nearest.item.name||nearest.item.type||"LOCAL CITY SHOP"));
+  return;
+ }
+ notify("Walk to your vehicle, visit a storefront, or choose an activity from CITY JOBS.");
 }
 function updateMinimap(){
  const ctx=miniCtx,w=mini.width,h=mini.height;
@@ -916,6 +947,7 @@ async function startGame(){
   if(mission.active){mission.targets.forEach((point,index)=>jobMarkers.push(add3DMarker(point,mission.kind==="race"?0xffad60:mission.kind==="sightseeing"?0xffd36a:0x40e5cd,String(index+1))));}
   setProgress(58,"LOADING ORIGINAL PLAYER CHARACTER…");
   await loadAvatar();
+  if(playerModel)playerModel.visible=!vehicle.active;
   setProgress(65,"STREAMING ORIGINAL CITY PROPS…");
   await loadAdditionalCityProps();
   setProgress(78,"LOADING CIVILIAN CHARACTER VARIATIONS…");
