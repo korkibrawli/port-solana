@@ -1,39 +1,66 @@
-# PORT SOLANA — Apps Script installation
+# PORT SOLANA — Apps Script Build
 
-## Required project files
+## Required files
 
-- `Code.gs` — Apps Script page entry point, private Drive asset gateway, original renderer delivery, civilian catalogue, and account/cloud-save endpoints.
-- `Index.html` — original Three.js/Miami city renderer client and civilian open-city gameplay.
-- `appsscript.json` — V8 manifest with Drive write, Sheets, and external-request scopes.
+- `Code.gs` — Apps Script entry point, private Drive asset mirror, source module delivery, original asset batch endpoint, Miami endpoints and account/career endpoints.
+- `Index.html` — single-page game client containing the original renderer loader, original Miami city renderer, environment/post stack, browser simulation, controls, HUD, audio, weather and career systems.
+- `appsscript.json` — V8 runtime and the OAuth scopes listed below.
 
-## Required Drive folder
+## Required manifest scopes
 
-Keep the private folder identified by `PS_EXTRACTED_ASSET_FOLDER_ID` and its `PORT_SOLANA_ASSET_INDEX.json` file. The game mirrors missing original source assets into this folder as they are requested. Do not make this folder public.
+```json
+{
+  "timeZone": "Africa/Lagos",
+  "dependencies": {},
+  "exceptionLogging": "STACKDRIVER",
+  "runtimeVersion": "V8",
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/spreadsheets",
+    "https://www.googleapis.com/auth/drive",
+    "https://www.googleapis.com/auth/script.external_request"
+  ]
+}
+```
 
-## Install once
+Drive access is used to keep mirrored source assets in the private `PORT_SOLANA_EXTRACTED_ASSETS` folder. External requests are made by Apps Script to the fork's raw asset paths; the browser does not request GitHub or a public CDN directly.
 
-1. Copy the complete `Code.gs` from this folder into Apps Script `Code.gs`.
-2. Copy the complete `Index.html` into the Apps Script HTML file named `Index`.
-3. Replace the project's `appsscript.json` with this folder's manifest.
-4. Save.
-5. Run `testOriginalRendererAssetDelivery` once from the Apps Script editor and approve Google permissions. It verifies delivery of the original renderer modules and stores them in the private Drive asset folder.
-6. Deploy → Manage deployments → Edit → New version → Deploy. Reload the existing web-app URL.
+## Private asset storage and transport
 
-## Accounts and cloud saves
+The bridge uses `PS_EXTRACTED_ASSET_FOLDER_ID` and `PORT_SOLANA_ASSET_INDEX.json`. It fetches individual files on demand, mirrors them into the Drive folder, and returns bounded base64 responses to the client.
 
-Accounts are optional. Registration accepts a username (3–18 letters, numbers, or underscores) and a password (10–64 characters). No email address or phone number is collected. The account database spreadsheet is created automatically on first registration. Cloud save/load is available from the in-game ACCOUNT menu; guest play and local browser saves remain available.
+- Maximum individual asset size: 8 MB.
+- Maximum asset batch response: 8 MB.
+- Client batches are small and split/retried when a group is too large.
+- Do not make the Drive folder public.
+- The original source library currently has 2,235 asset files. Do not unzip the full source ZIP again; the bridge mirrors required assets incrementally.
+
+The asset normalizer rejects the original combat, guns and voices audio folders, police model files and Soldier model. The player and civilian pedestrian models remain available.
+
+## Update procedure
+
+1. Replace all of `Code.gs` with this repository version.
+2. Replace all of the HTML file named `Index` with this repository's `Index.html`.
+3. Replace `appsscript.json` with the manifest above.
+4. Save the project.
+5. Run `testOriginalRendererAssetDelivery` from the Apps Script editor to mirror and verify the renderer modules.
+6. Deploy → Manage deployments → Edit → New version → Deploy.
+7. Open the deployed web-app URL and allow the requested Google permissions.
+
+## Optional tests
+
+- `testOriginalRendererAssetDelivery` — mirrors the original JS/CSS runtime modules into Drive and reports their sizes.
+- `testMiamiWorldWindow` — checks the source Miami map tile window.
+- `testMiamiModelInventory` — inspects the original binary model inventory.
+
+These are backend tests; they do not launch the browser game.
 
 ## Controls
 
-- On foot: Z/Q/S/D or arrow keys; Shift to run.
-- In a vehicle: Z/S to accelerate/reverse, Q/D to steer, Space handbrake, H horn, E enter/exit.
-- G garage, J jobs, O properties, C career, M map, P/Esc pause.
-- Touch: directional pad and drag to rotate the camera.
+- On foot: Z forward, Q left, S back, D right; arrow keys also work; Shift runs.
+- Vehicle: Z accelerate, S reverse/brake, Q/D steer, Space handbrake, E enter/exit, H horn.
+- E interacts; G garage; J jobs; O properties; C career; M map; R weather; P/Esc pause.
+- Touch users can use the on-screen movement pad and drag the game view to look around.
 
-## Notes
+## Validation
 
-Asset bytes are requested through `google.script.run` and mirrored privately in Drive; the browser does not contact GitHub directly. Asset requests are batched and automatically split if a group is too large.
-
-The city uses the original Miami renderer and map, all 27 city model files (including the three non-manifest low-detail variants and two Quaternius plants), the full 120-model civilian catalogue in rotating batches, and on-demand ambience, voice, venue, vehicle, and surface-footstep sound catalogues. The original combat/robbery bootstrap and combat audio are not used.
-
-Static syntax checks are not a deployed browser test. The first web-app load may reveal a sandbox, permission, or asset-path issue that needs correction.
+Both JavaScript files pass static syntax checks, and the fork's complete original asset tree matches the reference source asset tree. A real deployment/browser session is still required to verify rendering, memory and quota behaviour on the target device.
