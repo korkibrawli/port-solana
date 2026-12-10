@@ -2,22 +2,26 @@
 
 ## Required project files
 
-- `Code.gs` — Apps Script entry point, original renderer module delivery, and private Drive-backed original-asset gateway.
-- `Index.html` — original Three.js/Miami renderer client and civilian open-city gameplay.
+- `Code.gs` — Apps Script page entry point, private Drive asset gateway, original renderer delivery, civilian catalogue, and account/cloud-save endpoints.
+- `Index.html` — original Three.js/Miami city renderer client and civilian open-city gameplay.
 - `appsscript.json` — V8 manifest with Drive write, Sheets, and external-request scopes.
 
 ## Required Drive folder
 
-Keep the private folder identified by `PS_EXTRACTED_ASSET_FOLDER_ID` and its `PORT_SOLANA_ASSET_INDEX.json` file. The game mirrors missing original source assets into this folder as they are requested. Do not make the folder public.
+Keep the private folder identified by `PS_EXTRACTED_ASSET_FOLDER_ID` and its `PORT_SOLANA_ASSET_INDEX.json` file. The game mirrors missing original source assets into this folder as they are requested. Do not make this folder public.
 
 ## Install once
 
-1. Copy the complete `Code.gs` from this folder into the Apps Script `Code.gs` file.
+1. Copy the complete `Code.gs` from this folder into Apps Script `Code.gs`.
 2. Copy the complete `Index.html` into the Apps Script HTML file named `Index`.
 3. Replace the project's `appsscript.json` with this folder's manifest.
 4. Save.
-5. Run `testOriginalRendererAssetDelivery` once from the Apps Script editor and approve Google permissions. It checks delivery of the original renderer modules and stores them in the private Drive asset folder.
+5. Run `testOriginalRendererAssetDelivery` once from the Apps Script editor and approve Google permissions. It verifies delivery of the original renderer modules and stores them in the private Drive asset folder.
 6. Deploy → Manage deployments → Edit → New version → Deploy. Reload the existing web-app URL.
+
+## Accounts and cloud saves
+
+Accounts are optional. Registration accepts a username (3–18 letters, numbers, or underscores) and a password (10–64 characters). No email address or phone number is collected. The account database spreadsheet is created automatically on first registration. Cloud save/load is available from the in-game ACCOUNT menu; guest play and local browser saves remain available.
 
 ## Controls
 
@@ -28,8 +32,8 @@ Keep the private folder identified by `PS_EXTRACTED_ASSET_FOLDER_ID` and its `PO
 
 ## Notes
 
-Asset bytes are requested through `google.script.run` and mirrored privately in Drive; the browser does not contact GitHub directly. Requests are batched and bounded, and oversized batches are split into smaller requests.
+Asset bytes are requested through `google.script.run` and mirrored privately in Drive; the browser does not contact GitHub directly. Asset requests are batched and automatically split if a group is too large.
 
-The city uses the original Miami renderer, map, model manifest, civilian character catalogue, and safe ambience/vehicle/footstep assets. The original combat/robbery bootstrap and combat audio are not used.
+The city uses the original Miami renderer, map, 22-entry city model manifest, civilian model catalogue, and non-combat ambience/vehicle/footstep assets. The original combat/robbery bootstrap and combat audio are not used.
 
-Static syntax checks are not a deployed browser test. The first web-app load may expose a sandbox, authorization, or asset-path issue that needs correction.
+Static syntax checks are not a deployed browser test. The first web-app load may reveal a sandbox, permission, or asset-path issue that needs correction.
