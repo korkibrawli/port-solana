@@ -1287,13 +1287,15 @@ async function startGame(){
   camera=new THREE.PSPerspectiveCamera(62,Math.max(1,canvasRect.width)/Math.max(1,canvasRect.height),.1,6500);
   const fallbackAmbient=new THREE.PSAmbientLight(0xd9edff,1.0);scene.add(fallbackAmbient);
   sunLight=new THREE.PSDirectionalLight(0xffe6c2,1.65);sunLight.position.set(-260,420,120);sunLight.castShadow=true;scene.add(sunLight);
+  const fallbackSun=sunLight;
   const fake=createWorldStub();
   player={position:new THREE.PSVector3(3431.92,.15,-111.82),heading:3.1416};
   config={scene:scene,world:fake.world,RAPIER:fake.RAPIER,renderer:renderer,camera:camera,player:player,updaters:[],fixedHooks:[],timeU:{value:0},timeOfDay:12,clock:{elapsed:0,dt:0},settings:{quality:"high",dynamicRes:true},perf:{fps:60,frameMs:16.7,drawCalls:0,triangles:0},deathFade:0,capabilities:renderer.capabilities};
   try{
-   environment=modules.PSCreateEnvironment(config);config.env=environment;
+   setProgress(28,"BUILDING ORIGINAL SKY, OCEAN AND LIGHTING…");
+   environment=await modules.PSCreateEnvironment(config);config.env=environment;
    if(environment&&environment.sun)sunLight=environment.sun;
-   fallbackAmbient.visible=!environment;
+   fallbackAmbient.visible=!environment;fallbackSun.visible=!environment;
    if(environment&&typeof environment.update==="function")config.updaters.push(dt=>environment.update(dt));
   }catch(environmentError){console.warn("[PORT SOLANA original environment]",environmentError);environment=null;config.env=null;}
   setProgress(34,"LOADING ORIGINAL MIAMI MAP DATA…");
