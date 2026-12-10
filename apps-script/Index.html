@@ -140,12 +140,12 @@ const canvas=$("game"),mini=$("mini"),miniCtx=mini.getContext("2d");
 const SAVE_KEY="PORT_SOLANA_ORIGINAL_CITY_SAVE_V1";
 const ACCOUNT_KEY="PORT_SOLANA_ACCOUNT_SESSION_V1";
 const keys=Object.create(null),assetPromises=new Map(),assetUrls=new Map(),blobUrls=[];
-let THREE=null,renderer=null,scene=null,camera=null,world=null,city=null,worldData=null,config=null,loader=null;
+let THREE=null,renderer=null,scene=null,camera=null,world=null,city=null,worldData=null,config=null,loader=null,environment=null,post=null,surfaceSelector=null;
 let player=null,playerModel=null,vehicle=null,vehicleMesh=null,traffic=[],pedestrians=[],pedestrianModels=[],pedestrianCatalog=[],pedestrianCursor=0;
 let propModels=[],collectibles=[],jobTargets=[],jobMarkers=[],properties=[],ownedProperties=[];
 let cash=500,xp=0,level=1,stats={deliveries:0,taxiFares:0,races:0,tokens:0,photos:0};
 let garage={owned:["compact"],selected:"compact",paint:"#087d78",engine:0,handling:0};
-let playerStyle={outfit:"#2e8b85",photoLens:0,avatar:"h16_casual_m.glb"};
+let playerStyle={outfit:"#2e8b85",photoLens:0,avatar:"player.glb"};
 let accountToken=localStorage.getItem(ACCOUNT_KEY)||"",accountProfile=null,accountBusy=false;
 let mission={kind:"",active:false,index:0,startedAt:0,duration:0,targets:[]};
 let cameraYaw=.55,cameraPitch=.42,cameraDistance=15,drag=null,lastFrame=0,runTime=0,worldReady=false,paused=false,streamCheck=0,lastSave=0,lastStep=0,toastTimer=null,audioUnlocked=false,worldDay=12;
@@ -515,7 +515,7 @@ function changeVehicleModel(){
  vehicle.style=garage.selected;setEngineSound(garage.selected).catch(error=>console.warn("[PORT SOLANA engine]",error));
 }
 async function loadPlayerAvatarPath(path){
- const safePath=/^h\d+_[a-z]+_[mf]\.glb$/i.test(path||"")?path:"h16_casual_m.glb";
+ const safePath=path==="player.glb"?"player.glb":/^h\d+_[a-z]+_[mf]\.glb$/i.test(path||"")?path:"player.glb";
  const gltf=await loader.loadAsync("/assets/humans/"+safePath);
  const next=gltf.scene;
  next.scale.setScalar(1);next.position.copy(player.position);next.rotation.y=player.heading;next.visible=!vehicle.active;
@@ -529,7 +529,7 @@ async function loadAvatar(){
  try{
   loader=window.__PS_GLTFLoaderFactory?window.__PS_GLTFLoaderFactory():null;
   if(!loader)throw new Error("Original GLTF loader was not exposed by the city renderer.");
-  const avatarPath=/^h\d+_[a-z]+_[mf]\.glb$/i.test(playerStyle.avatar||"")?playerStyle.avatar:"h16_casual_m.glb";
+  const avatarPath=playerStyle.avatar==="player.glb"?"player.glb":/^h\d+_[a-z]+_[mf]\.glb$/i.test(playerStyle.avatar||"")?playerStyle.avatar:"player.glb";
   playerStyle.avatar=avatarPath;
   await loadPlayerAvatarPath(avatarPath);
   return true;
@@ -760,8 +760,8 @@ function updateTime(dt){
  worldDay=(worldDay+dt*.015)%24;config.timeOfDay=worldDay;config.timeU.value+=dt;
  const night=worldDay<5.5||worldDay>19.5;
  const sunStrength=night?.16:worldDay<7?1.0:worldDay>17?Math.max(.18,(24-worldDay)/6):1.0;
- if(sunLight)sunLight.intensity=2.0*sunStrength;
- if(scene&&scene.background&&scene.fog){
+ if(sunLight&&!environment)sunLight.intensity=2.0*sunStrength;
+ if(!environment&&scene&&scene.background&&scene.fog){
   const tint=night?0x10243a:worldDay<7||worldDay>17?0xb78b79:0x9fc3ce;
   scene.background.set(tint);scene.fog.color.set(tint);
  }
@@ -1136,7 +1136,8 @@ function setupInput(){
 function resizeRenderer(){
  if(!renderer||!camera)return;
  const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
- renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.65));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+ if(post&&typeof post.setSize==="function")post.setSize(w,h);
 }
 function renderFrame(now){
  requestAnimationFrame(renderFrame);
@@ -1145,6 +1146,7 @@ function renderFrame(now){
  if(!paused){
   if(vehicle.active)updateDriving(dt);else updateOnFoot(dt);
   updateActivities(dt);updateTime(dt);syncActivePosition();
+  if(config.clock){config.clock.dt=dt;config.clock.elapsed+=dt;}
   if(lastPedestrianBatchPosition&&!pedestrianBatchBusy&&(player.position.distanceTo(lastPedestrianBatchPosition)>650||now-lastPedestrianBatchAt>65000)){
    lastPedestrianBatchPosition.copy(player.position);lastPedestrianBatchAt=now;
    loadNextPedestrianBatch(true,true).catch(error=>console.warn("[PORT SOLANA civilian rotation]",error));
@@ -1154,7 +1156,8 @@ function renderFrame(now){
  }
  if(vehicleMesh){vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;}
  if(playerModel){playerModel.visible=!vehicle.active;playerModel.position.copy(player.position);playerModel.rotation.y=player.heading;}
- renderer.render(scene,camera);updateAudio();
+ if(post&&typeof post.render==="function")post.render(dt);else renderer.render(scene,camera);
+ updateAudio();
  if(now-streamCheck>250){updateMinimap();streamCheck=now;}
  if(now-lastAmbienceCheck>15000){refreshAmbientSound();lastAmbienceCheck=now;}
  if(!paused)updateAmbientEvents(now);
@@ -1174,7 +1177,7 @@ async function loadOriginalRuntime(){
  mainSource=mainSource.replace('"Soldier.glb"','"Michelle.glb"');
  mainSource=mainSource.replace('import("./city-Cwog6g1X.js")','import(window.__PS_MODULE_URLS.city)');
  mainSource=mainSource.replace(/import\.meta\.url/g,"document.baseURI");
- mainSource+='\nexport{Du as PSWebGLRenderer,Z0 as PSScene,ee as PSPerspectiveCamera,Dn as PSDirectionalLight,Tu as PSAmbientLight,P0 as PSFog,fI as PSColor,q as PSVector3,oC as PSGroup,ag as PSMesh,sg as PSBoxGeometry,Pg as PSSphereGeometry,YI as PSCylinderGeometry,iC as PSPlaneGeometry,jI as PSMeshStandardMaterial,cQ as PSCapsuleGeometry,xC as PSTorusGeometry,vL as PSDRACOLoader};\n';
+ mainSource+='\nexport{Du as PSWebGLRenderer,Z0 as PSScene,ee as PSPerspectiveCamera,Dn as PSDirectionalLight,Tu as PSAmbientLight,P0 as PSFog,fI as PSColor,q as PSVector3,oC as PSGroup,ag as PSMesh,sg as PSBoxGeometry,Pg as PSSphereGeometry,YI as PSCylinderGeometry,iC as PSPlaneGeometry,jI as PSMeshStandardMaterial,cQ as PSCapsuleGeometry,xC as PSTorusGeometry,vL as PSDRACOLoader,H2 as PSCreateEnvironment,yY as PSCreatePost,D1 as PSCreateSurfaceSelector,Lm as PSThree,wC as PSSRGBColorSpace,J0 as PSEACESFilmicToneMapping,F0 as PSPCFSoftShadowMap};\n';
  const mainUrl=URL.createObjectURL(new Blob([mainSource],{type:"text/javascript"}));blobUrls.push(mainUrl);
  let dataSource=src.data.replace('from"./index-D9wqGt8m.js"','from"'+mainUrl+'"').replace(/import\.meta\.url/g,"document.baseURI");
  let devSource=src.devProvider.replace(/import\.meta\.url/g,"document.baseURI");
@@ -1229,20 +1232,30 @@ async function startGame(){
   const modules=await loadOriginalRuntime();
   const canvasRect=canvas.getBoundingClientRect();
   renderer=new THREE.PSWebGLRenderer({canvas:canvas,antialias:true,alpha:false,powerPreference:"high-performance"});
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.65));renderer.setSize(canvasRect.width,canvasRect.height,false);
-  renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=true;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setSize(canvasRect.width,canvasRect.height,false);
+  renderer.outputColorSpace=modules.PSSRGBColorSpace;
+  renderer.toneMapping=modules.PSEACESFilmicToneMapping;renderer.toneMappingExposure=1;
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=modules.PSPCFSoftShadowMap;renderer.shadowMap.autoUpdate=true;
   scene=new THREE.PSScene();scene.background=new THREE.PSColor(0x9fc3ce);scene.fog=new THREE.PSFog(0x9fc3ce,500,5200);
   camera=new THREE.PSPerspectiveCamera(62,Math.max(1,canvasRect.width)/Math.max(1,canvasRect.height),.1,6500);
-  const ambient=new THREE.PSAmbientLight(0xd9edff,1.25);scene.add(ambient);
-  sunLight=new THREE.PSDirectionalLight(0xffe6c2,2.0);sunLight.position.set(-260,420,120);sunLight.castShadow=true;scene.add(sunLight);
+  const fallbackAmbient=new THREE.PSAmbientLight(0xd9edff,1.0);scene.add(fallbackAmbient);
+  sunLight=new THREE.PSDirectionalLight(0xffe6c2,1.65);sunLight.position.set(-260,420,120);sunLight.castShadow=true;scene.add(sunLight);
   const fake=createWorldStub();
   player={position:new THREE.PSVector3(3431.92,.15,-111.82),heading:3.1416};
-  config={scene:scene,world:fake.world,RAPIER:fake.RAPIER,renderer:renderer,camera:camera,player:player,updaters:[],timeU:{value:0},timeOfDay:12,capabilities:renderer.capabilities};
+  config={scene:scene,world:fake.world,RAPIER:fake.RAPIER,renderer:renderer,camera:camera,player:player,updaters:[],fixedHooks:[],timeU:{value:0},timeOfDay:12,clock:{elapsed:0,dt:0},settings:{quality:"high",dynamicRes:true},perf:{fps:60,frameMs:16.7,drawCalls:0,triangles:0},deathFade:0,capabilities:renderer.capabilities};
+  try{
+   environment=modules.PSCreateEnvironment(config);config.env=environment;
+   if(environment&&environment.sun)sunLight=environment.sun;
+   fallbackAmbient.visible=!environment;
+   if(environment&&typeof environment.update==="function")config.updaters.push(dt=>environment.update(dt));
+  }catch(environmentError){console.warn("[PORT SOLANA original environment]",environmentError);environment=null;config.env=null;}
   setProgress(34,"LOADING ORIGINAL MIAMI MAP DATA…");
   const worldModule=await modules.createMiamiCity(config,{warmup:false,nearR:350,midR:1350,budgetMs:5});
-  city=worldModule;worldData=config.miamiData||null;
+  city=worldModule;worldData=config.miamiData||null;config.city=city;
   if(!worldData)throw new Error("Original Miami data module did not attach its world data.");
   createBuildingCollisionIndex(worldData.buildings||[]);
+  try{surfaceSelector=modules.PSCreateSurfaceSelector(config);post=modules.PSCreatePost(config);if(post&&typeof post.render==="function")config.post=post;}
+  catch(postError){console.warn("[PORT SOLANA original post-processing]",postError);post=null;}
   const spawn=city.playerSpawn||worldData.playerSpawn||new THREE.PSVector3(3431.92,.15,-111.82);
   player.position.copy(spawn);player.heading=city.playerSpawnHeading||worldData.playerSpawnHeading||0;
   const save=readSave();if(save&&save.position){player.position.set(Number(save.position.x)||spawn.x,Number(save.position.y)||spawn.y,Number(save.position.z)||spawn.z);player.heading=Number(save.heading)||player.heading;}
@@ -1293,7 +1306,7 @@ function restoreCareer(save){
  if(save.playerStyle){
   playerStyle.outfit=/^#[0-9a-f]{6}$/i.test(save.playerStyle.outfit||"")?save.playerStyle.outfit:"#2e8b85";
   playerStyle.photoLens=Math.max(0,Math.min(2,Number(save.playerStyle.photoLens)||0));
-  playerStyle.avatar=/^h\d+_[a-z]+_[mf]\.glb$/i.test(save.playerStyle.avatar||"")?save.playerStyle.avatar:"h16_casual_m.glb";
+  playerStyle.avatar=save.playerStyle.avatar==="player.glb"?"player.glb":/^h\d+_[a-z]+_[mf]\.glb$/i.test(save.playerStyle.avatar||"")?save.playerStyle.avatar:"player.glb";
  }
  ownedProperties=Array.isArray(save.properties)?save.properties:[];
  if(save.vehicle){
