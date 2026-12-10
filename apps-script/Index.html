@@ -1047,26 +1047,64 @@ function interact(){
 function updateMinimap(){
  const ctx=miniCtx,w=mini.width,h=mini.height;
  ctx.clearRect(0,0,w,h);ctx.fillStyle="#0c2631";ctx.fillRect(0,0,w,h);
- if(worldData&&worldData.bounds){
-  const b=worldData.bounds,spanX=(b.maxX||b.max?.x||4500)-(b.minX||b.min?.x||-3700),spanZ=(b.maxZ||b.max?.z||2600)-(b.minZ||b.min?.z||-2700);
-  const x0=b.minX||b.min?.x||-3700,z0=b.minZ||b.min?.z||-2700;
-  function dot(p,color,size){const x=(p.x-x0)/spanX*w,y=(p.z-z0)/spanZ*h;ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,size,0,Math.PI*2);ctx.fill();}
-  if(worldData.roads&&Array.isArray(worldData.roads)){
-   ctx.strokeStyle="#b3b2a1";ctx.lineWidth=1;
-   worldData.roads.slice(0,2400).forEach(r=>{
-    ctx.beginPath();
-    if(Number.isFinite(r.x1)&&Number.isFinite(r.z1)&&Number.isFinite(r.x2)&&Number.isFinite(r.z2)){
-     ctx.moveTo((r.x1-x0)/spanX*w,(r.z1-z0)/spanZ*h);
-     ctx.lineTo((r.x2-x0)/spanX*w,(r.z2-z0)/spanZ*h);
-    }else if(Array.isArray(r.pts)&&r.pts.length>=2){
-     for(let i=0;i<r.pts.length;i++){const p=r.pts[i];const x=(p.x-x0)/spanX*w,y=(p.z-z0)/spanZ*h;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
-    }else return;
-    ctx.stroke();
-   });
-  }
-  if(mission.active&&mission.targets[mission.index])dot(mission.targets[mission.index],"#35ead0",4);
-  dot(vehicle.active?vehicle.position:player.position,"#ffe278",5);
+ if(!player||!worldData)return;
+ const center=vehicle&&vehicle.active?vehicle.position:player.position;
+ const radiusX=720,radiusZ=540;
+ const x0=center.x-radiusX,z0=center.z-radiusZ;
+ const spanX=radiusX*2,spanZ=radiusZ*2;
+ const mapX=x=>((x-x0)/spanX)*w,mapY=z=>((z-z0)/spanZ)*h;
+ const visible=(x,z)=>x>=x0-40&&x<=x0+spanX+40&&z>=z0-40&&z<=z0+spanZ+40;
+ ctx.save();
+ ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();
+ ctx.fillStyle="#102f3b";ctx.fillRect(0,0,w,h);
+ if(Array.isArray(worldData.buildings)){
+  ctx.fillStyle="#38505a";ctx.strokeStyle="#708892";ctx.lineWidth=.65;
+  worldData.buildings.forEach(building=>{
+   const x=Number(building.x),z=Number(building.z),bw=Number(building.w)||0,bd=Number(building.d)||0;
+   if(!visible(x,z)||bw<=0||bd<=0)return;
+   const px=mapX(x-bw/2),py=mapY(z-bd/2),pw=bw/spanX*w,ph=bd/spanZ*h;
+   ctx.fillRect(px,py,pw,ph);
+   if(pw>5&&ph>5)ctx.strokeRect(px,py,pw,ph);
+  });
  }
+ if(Array.isArray(worldData.roads)){
+  ctx.strokeStyle="#b7b7a9";ctx.lineCap="round";ctx.lineWidth=1.15;
+  worldData.roads.forEach(road=>{
+   if(Number.isFinite(road.x1)&&Number.isFinite(road.z1)&&Number.isFinite(road.x2)&&Number.isFinite(road.z2)){
+    if(!visible((road.x1+road.x2)/2,(road.z1+road.z2)/2))return;
+    ctx.lineWidth=Math.max(.7,Math.min(3,(Number(road.width)||7)/spanX*w));
+    ctx.beginPath();ctx.moveTo(mapX(road.x1),mapY(road.z1));ctx.lineTo(mapX(road.x2),mapY(road.z2));ctx.stroke();
+   }else if(Array.isArray(road.pts)&&road.pts.length>=2){
+    ctx.beginPath();
+    for(let i=0;i<road.pts.length;i++){
+     const p=road.pts[i];if(i===0)ctx.moveTo(mapX(p.x),mapY(p.z));else ctx.lineTo(mapX(p.x),mapY(p.z));
+    }
+    ctx.stroke();
+   }
+  });
+ }
+ if(Array.isArray(worldData.storefronts)){
+  ctx.fillStyle="#f0b66b";
+  worldData.storefronts.forEach(store=>{
+   if(!visible(store.x,store.z))return;
+   ctx.fillRect(mapX(store.x)-1.4,mapY(store.z)-1.4,2.8,2.8);
+  });
+ }
+ function dot(p,color,size){
+  if(!p||!visible(p.x,p.z))return;
+  ctx.fillStyle=color;ctx.beginPath();ctx.arc(mapX(p.x),mapY(p.z),size,0,Math.PI*2);ctx.fill();
+ }
+ if(mission.active&&mission.targets[mission.index])dot(mission.targets[mission.index],"#35ead0",5);
+ collectibles.forEach(item=>{if(!item.found)dot(item.mesh.position,"#ffcc5c",2.5);});
+ const current=vehicle.active?vehicle.position:player.position;
+ const px=mapX(current.x),py=mapY(current.z);
+ ctx.save();ctx.translate(px,py);ctx.rotate(vehicle.active?vehicle.heading:player.heading);
+ ctx.fillStyle="#ffe278";ctx.strokeStyle="#2b2110";ctx.lineWidth=1.25;
+ ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(5.5,6);ctx.lineTo(0,3.5);ctx.lineTo(-5.5,6);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+ ctx.restore();
+ ctx.strokeStyle="#d1ebe0a0";ctx.lineWidth=2;ctx.strokeRect(1,1,w-2,h-2);
+ ctx.fillStyle="#d7eee4";ctx.font="bold 10px Arial";ctx.textAlign="left";ctx.fillText("N",8,14);
+ ctx.fillStyle="#9bbdb4";ctx.font="8px Arial";ctx.textAlign="right";ctx.fillText("LOCAL AREA",w-8,h-7);
 }
 function openMenu(kind){
  const title=$("menuTitle"),content=$("menuContent");
