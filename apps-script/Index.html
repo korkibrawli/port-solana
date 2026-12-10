@@ -1673,6 +1673,62 @@ function restoreCareer(save){
  worldDay=Number(save.time)||12;
  updateHud();
 }
+window.PORT_SOLANA_DIAGNOSTICS=function(){
+ const modelKeys=originalVehicleSpecs?Object.keys(originalVehicleSpecs):[];
+ const civilianKeys=pedestrianCatalog||[];
+ const nativeVehicle=vehicleMesh&&vehicleMesh.userData&&vehicleMesh.userData.nativeVehicleVisual;
+ let localSave=false,saveBytes=0;
+ try{const raw=localStorage.getItem(SAVE_KEY);localSave=!!raw;saveBytes=raw?raw.length:0;}catch(error){}
+ return {
+  app:"PORT SOLANA",
+  build:"original-miami-city",
+  ready:worldReady,
+  paused:paused,
+  renderer:{
+   webgl:!!renderer,
+   originalEnvironment:!!environment,
+   postProcessing:!!post,
+   surfaceClassifier:!!surfaceSelector,
+   originalMiami:!!city,
+   worldData:!!worldData
+  },
+  assets:{
+   activeRequests:pendingAssetRequests.length,
+   cachedAssetCount:assetPromises.size,
+   nativeCityModelCount:loadedPropCount,
+   civiliansLoaded:pedestrianModels.length,
+   civiliansDiscovered:civilianKeys.length,
+   civilianModelsVisited:pedestrianVisited?pedestrianVisited.size:0
+  },
+  population:{
+   traffic:traffic.length,
+   pedestrians:pedestrians.length,
+   collectibles:collectibles.length,
+   civilianVehicleModels:modelKeys.filter(key=>{
+    const spec=originalVehicleSpecs[key];
+    return spec&&!spec.police&&!spec.taxi&&!spec.ambulance&&!spec.fire;
+   }).length
+  },
+  player:{
+   position:player?{x:+player.position.x.toFixed(2),y:+player.position.y.toFixed(2),z:+player.position.z.toFixed(2)}:null,
+   vehicleActive:!!(vehicle&&vehicle.active),
+   selectedVehicle:garage.modelKey,
+   nativeVehicleVisual:!!nativeVehicle,
+   avatar:playerStyle.avatar
+  },
+  career:{
+   cash:cash,
+   level:level,
+   xp:xp,
+   mission:mission.active?{kind:mission.kind,index:mission.index,total:mission.targets.length}:null,
+   localSave:localSave,
+   localSaveCharacters:saveBytes,
+   accountSignedIn:!!accountToken
+  },
+  weather:{raining:weatherRaining,ambience:currentAmbiencePath},
+  errors:"Any red console error should be copied together with this report."
+ };
+};
 function initActions(){
  $("garageButton").addEventListener("click",()=>openMenu("garage"));
  $("jobsButton").addEventListener("click",()=>openMenu("jobs"));
