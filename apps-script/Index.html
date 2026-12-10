@@ -405,11 +405,12 @@ function buildScene(data,modelAssets){
   (features.buildings||[]).forEach(function(f){
     addBuilding(P,N,C,localPolygon(f,scale,x0,z0),f.h,f.id,f.st);
   });
-  // Original city props: keep procedural fallbacks, but use validated GLBs where available.
+  // Original city props: use palm GLBs on selected tree positions even when the map's type is simply "tree".
   var treeAssetCounter=0,originalModelPlacements={palms:0,bushes:0};
   (features.props||[]).forEach(function(prop){
     var type=String(prop.type||"").toLowerCase(),x=Number(prop.x)-x0,z=Number(prop.z)-z0;
-    if(type==="palm"&&modelAssets&&modelAssets.palm){
+    var selectedPalm=type==="palm"||(type==="tree"&&modelAssets&&modelAssets.palm&&treeAssetCounter%4===1);
+    if(selectedPalm&&modelAssets&&modelAssets.palm){
       addGlbModel(P,N,C,modelAssets.palm,x,z,5.8,(treeAssetCounter*1.37)%6.283);
       originalModelPlacements.palms++;
     }else if(type==="tree"||type==="palm"){
