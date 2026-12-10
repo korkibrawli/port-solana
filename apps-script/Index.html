@@ -911,18 +911,31 @@ function updateDriving(dt){
  const throttle=(keys.z||keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
  const steering=(keys.q||keys.a||keys.arrowleft?1:0)-(keys.d||keys.arrowright?1:0);
  if(keys.space)vehicle.speed*=Math.exp(-8*dt);
- else if(throttle)vehicle.speed+=throttle*(throttle*Math.sign(vehicle.speed||throttle)<0?17:10+garage.engine*2)*dt;
- else vehicle.speed*=Math.exp(-.95*dt);
- const max=24+garage.engine*3.5;vehicle.speed=Math.max(-9,Math.min(max,vehicle.speed));
+ else if(throttle)vehicle.speed+=throttle*(throttle*Math.sign(vehicle.speed||throttle)<0?18:11+garage.engine*2.2)*dt;
+ else vehicle.speed*=Math.exp(-.82*dt);
+ const spec=originalVehicleSpecs&&originalVehicleSpecs[garage.modelKey||vehicle.modelKey];
+ const sourceMax=spec&&Number(spec.vmax)>0?Number(spec.vmax):24;
+ const max=Math.max(16,Math.min(62,sourceMax+garage.engine*2.1));
+ vehicle.speed=Math.max(-10,Math.min(max,vehicle.speed));
  if(Math.abs(vehicle.speed)<.06)vehicle.speed=0;
  const turn=(.65+Math.min(1,Math.abs(vehicle.speed)/12)*1.45)*(1+garage.handling*.11);
  vehicle.heading+=steering*turn*dt*(vehicle.speed>=0?1:-1);
  vehicle.steering=steering*Math.min(1,Math.abs(vehicle.speed)/5);
  const nativeFacing=!!(vehicleMesh&&vehicleMesh.userData&&vehicleMesh.userData.nativeVehicleVisual);
  const facingSign=nativeFacing?1:-1;
- const dx=facingSign*Math.sin(vehicle.heading)*vehicle.speed*dt,dz=facingSign*Math.cos(vehicle.heading)*vehicle.speed*dt;
+ const dx=facingSign*Math.sin(vehicle.heading)*vehicle.speed*dt;
+ const dz=facingSign*Math.cos(vehicle.heading)*vehicle.speed*dt;
  const x=vehicle.position.x+dx,z=vehicle.position.z+dz;
- if(isSafeLand(x,z,2.1)){vehicle.position.x=x;vehicle.position.z=z;vehicle.position.y=groundAt(x,z);}else vehicle.speed=0;
+ const specWidth=vehicleMesh&&vehicleMesh.userData&&vehicleMesh.userData.nativeVehicleVisual&&vehicleMesh.userData.nativeVehicleVisual.spec&&vehicleMesh.userData.nativeVehicleVisual.spec.W;
+ const collisionRadius=Math.max(1.25,Math.min(3.2,(Number(specWidth)||1.8)/2+.25));
+ const nearbyVehicle=traffic.some(car=>Math.hypot(car.root.position.x-x,car.root.position.z-z)<4.6);
+ const nearbyPedestrian=pedestrians.some(npc=>Math.hypot(npc.root.position.x-x,npc.root.position.z-z)<2.8);
+ if(nearbyVehicle||nearbyPedestrian){
+  vehicle.speed*=Math.exp(-5.2*dt);
+  notify("SLOW DOWN · TRAFFIC AHEAD");
+ }else if(isSafeLand(x,z,collisionRadius)){
+  vehicle.position.x=x;vehicle.position.z=z;vehicle.position.y=groundAt(x,z);
+ }else vehicle.speed=0;
  if(vehicleMesh){vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;}
 }
 function syncActivePosition(){
