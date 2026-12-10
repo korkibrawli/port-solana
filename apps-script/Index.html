@@ -1235,7 +1235,7 @@ async function startGame(){
   worldReady=true;resizeRenderer();updateHud();updateMinimap();
   if(accountToken)validateAccountSession().then(valid=>{if(!valid)notify("ACCOUNT SESSION EXPIRED · LOCAL CAREER IS SAFE");});
   $("loading").style.opacity="0";setTimeout(()=>$("loading").remove(),650);
-  setStatus("ORIGINAL MIAMI READY","27 CITY MODELS · "+loadedPedCount+"/"+pedestrianCatalog.length+" CIVILIANS");
+  setStatus("ORIGINAL MIAMI READY",loadedPropCount+"/27 CITY MODELS · "+loadedPedCount+"/"+pedestrianCatalog.length+" CIVILIANS");
   notify("WELCOME TO MIAMI · EXPLORE THE ORIGINAL CITY");
   requestAnimationFrame(renderFrame);
  }catch(error){
