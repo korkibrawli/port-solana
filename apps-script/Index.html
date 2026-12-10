@@ -913,6 +913,7 @@ async function startGame(){
   vehicle={position:carSpawn.position.clone(),heading:carSpawn.heading||0,speed:0,active:false};
   restoreCareer(save);
   vehicleMesh=makeVehicleModel(garage.selected,garage.paint);vehicleMesh.position.copy(vehicle.position);scene.add(vehicleMesh);
+  if(mission.active){mission.targets.forEach((point,index)=>jobMarkers.push(add3DMarker(point,mission.kind==="race"?0xffad60:mission.kind==="sightseeing"?0xffd36a:0x40e5cd,String(index+1))));}
   setProgress(58,"LOADING ORIGINAL PLAYER CHARACTER…");
   await loadAvatar();
   setProgress(65,"STREAMING ORIGINAL CITY PROPS…");
@@ -936,13 +937,45 @@ async function startGame(){
 }
 function readSave(){try{return JSON.parse(localStorage.getItem(SAVE_KEY)||"null");}catch(error){return null;}}
 function restoreCareer(save){
- if(!save)return;cash=Math.max(0,Number(save.cash)||500);xp=Math.max(0,Number(save.xp)||0);level=Math.max(1,Number(save.level)||1);
- if(save.stats)Object.keys(stats).forEach(k=>stats[k]=Math.max(0,Number(save.stats[k])||0));
- if(save.garage){garage.owned=Array.isArray(save.garage.owned)?save.garage.owned:["compact"];garage.selected=garage.owned.includes(save.garage.selected)?save.garage.selected:"compact";garage.paint=save.garage.paint||"#087d78";garage.engine=save.garage.engine||0;garage.handling=save.garage.handling||0;}
- if(save.playerStyle){playerStyle.outfit=save.playerStyle.outfit||"#2e8b85";playerStyle.photoLens=Math.max(0,Math.min(2,Number(save.playerStyle.photoLens)||0));}
+ if(!save)return;
+ cash=Math.max(0,Number.isFinite(Number(save.cash))?Number(save.cash):500);
+ xp=Math.max(0,Number(save.xp)||0);
+ level=Math.max(1,Number(save.level)||1);
+ if(save.stats)Object.keys(stats).forEach(k=>{stats[k]=Math.max(0,Number(save.stats[k])||0);});
+ if(save.garage){
+  garage.owned=Array.isArray(save.garage.owned)?save.garage.owned.filter(k=>["compact","sport","suv","van"].includes(k)):["compact"];
+  if(!garage.owned.includes("compact"))garage.owned.unshift("compact");
+  garage.selected=garage.owned.includes(save.garage.selected)?save.garage.selected:"compact";
+  garage.paint=/^#[0-9a-f]{6}$/i.test(save.garage.paint||"")?save.garage.paint:"#087d78";
+  garage.engine=Math.max(0,Math.min(3,Number(save.garage.engine)||0));
+  garage.handling=Math.max(0,Math.min(3,Number(save.garage.handling)||0));
+ }
+ if(save.playerStyle){
+  playerStyle.outfit=/^#[0-9a-f]{6}$/i.test(save.playerStyle.outfit||"")?save.playerStyle.outfit:"#2e8b85";
+  playerStyle.photoLens=Math.max(0,Math.min(2,Number(save.playerStyle.photoLens)||0));
+ }
  ownedProperties=Array.isArray(save.properties)?save.properties:[];
- if(save.vehicle){vehicle.position.set(Number(save.vehicle.x)||vehicle.position.x,Number(save.vehicle.y)||vehicle.position.y,Number(save.vehicle.z)||vehicle.position.z);vehicle.heading=Number(save.vehicle.heading)||0;}
- if(save.camera){cameraYaw=Number(save.camera.yaw)||cameraYaw;cameraPitch=Number(save.camera.pitch)||cameraPitch;cameraDistance=Number(save.camera.distance)||cameraDistance;}
+ if(save.vehicle){
+  vehicle.position.set(Number(save.vehicle.x)||vehicle.position.x,Number(save.vehicle.y)||vehicle.position.y,Number(save.vehicle.z)||vehicle.position.z);
+  vehicle.heading=Number(save.vehicle.heading)||0;
+  vehicle.active=!!save.vehicle.active;
+  vehicle.speed=0;
+ }
+ if(save.mission&&Array.isArray(save.mission.targets)){
+  mission.kind=["courier","taxi","race","sightseeing"].includes(save.mission.kind)?save.mission.kind:"";
+  mission.active=!!save.mission.active;
+  mission.index=Math.max(0,Math.min(save.mission.targets.length-1,Number(save.mission.index)||0));
+  mission.startedAt=performance.now();
+  mission.duration=mission.kind==="race"?120000:0;
+  mission.targets=save.mission.targets.map(p=>new THREE.PSVector3(Number(p.x)||0,Number(p.y)||0,Number(p.z)||0));
+ }
+ if(save.camera){
+  cameraYaw=Number(save.camera.yaw)||cameraYaw;
+  cameraPitch=Math.max(.12,Math.min(1.05,Number(save.camera.pitch)||cameraPitch));
+  cameraDistance=Math.max(7,Math.min(40,Number(save.camera.distance)||cameraDistance));
+ }
+ worldDay=Number(save.time)||12;
+ updateHud();
 }
 function initActions(){
  $("garageButton").addEventListener("click",()=>openMenu("garage"));
