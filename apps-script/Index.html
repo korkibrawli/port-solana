@@ -693,7 +693,13 @@ function openMenu(kind){
    '<div class="menu-section">PHOTO EQUIPMENT</div><div class="menu-grid">'+
    '<button class="menu-option" data-lens><strong>PHOTO LENS UPGRADE · $650</strong><span>Level '+playerStyle.photoLens+'/2 · earns extra rewards during photo tours</span></button>'+
    '<button class="menu-option" data-photo><strong>PHOTO TOUR</strong><span>Visit scenic city locations and collect photography rewards</span></button></div>'+
-   '<p class="menu-note">Wallet 
+   '<p class="menu-note">Wallet &#36;'+cash.toLocaleString()+' · Current outfit '+playerStyle.outfit+'</p>';
+  content.querySelectorAll("[data-outfit]").forEach(btn=>btn.addEventListener("click",()=>buyOutfit(btn.dataset.outfit)));
+  const lens=content.querySelector("[data-lens]");
+  lens.disabled=playerStyle.photoLens>=2;
+  lens.addEventListener("click",buyPhotoLens);
+  content.querySelector("[data-photo]").addEventListener("click",()=>startJob("sightseeing"));
+ }else if(kind==="properties"){
   title.textContent="PROPERTY & BUSINESS";
   const list=[["palmetto","PALMETTO APARTMENT",8500,"Starter home in a calm residential block"],["bayview","BAYVIEW LOFT",17500,"Modern high-rise residence"],["harbor","HARBOR WORKSHOP",26500,"A place to customise and store vehicles"],["neon","NEON ROW CAFE",32000,"Small city business investment"]];
   content.innerHTML='<p class="menu-intro">Buy safe houses and civilian businesses. Owned properties are kept in your local career save.</p><div class="menu-list">'+list.map(x=>'<div class="menu-item"><div><strong>'+x[1]+'</strong><small>'+x[3]+'</small></div><button class="menu-button" data-property="'+x[0]+'" data-price="'+x[2]+'">'+(ownedProperties.includes(x[0])?"OWNED":"$"+x[2])+'</button></div>').join("")+'</div><p class="menu-note">Wallet $'+cash.toLocaleString()+'</p>';
