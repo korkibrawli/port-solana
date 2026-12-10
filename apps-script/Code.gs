@@ -41,7 +41,7 @@ function psNormalizeAssetPath_(input) {
   const allowed = /^(city|env|miami|humans|audio|characters)\//.test(path) ||
     /^(index-D9wqGt8m\.js|city-Cwog6g1X\.js|data-BShRbP5B\.js|devProvider-BNdltIcC\.js|elevated-DSxnYlI1\.js|index-CqK05b1a\.css)$/.test(path);
   if (!allowed) throw new Error("Asset path is outside the PORT SOLANA library.");
-  if (/^audio\/(?:combat|guns)\//i.test(path) ||
+  if (/^audio\/(?:combat|guns|voices)\//i.test(path) ||
       /^characters\/Soldier\.glb$/i.test(path) ||
       /^humans\/cop\d+_/i.test(path)) {
     throw new Error("This asset category is not available in the civilian city edition.");
