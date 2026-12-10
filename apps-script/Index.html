@@ -1164,7 +1164,7 @@ function initActions(){
  $("propertiesButton").addEventListener("click",()=>openMenu("properties"));
  $("careerButton").addEventListener("click",()=>openMenu("career"));
  $("mapButton").addEventListener("click",()=>openMenu("map"));
- $("saveButton").addEventListener("click",()=>{saveGame(false);if(accountToken)cloudSaveCareer(true);});
+ $("saveButton").addEventListener("click",()=>{saveGame(false);if(accountToken)cloudSaveCareer(false);});
  $("accountButton").addEventListener("click",()=>openMenu("account"));
 }
 initActions();
