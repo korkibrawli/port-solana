@@ -374,13 +374,15 @@ async function logoutAccount(){
  try{await callApi("apiAccountLogout",{sessionToken:token});}catch(error){}
  openMenu("account");notify("SIGNED OUT · LOCAL SAVE IS STILL AVAILABLE");
 }
-function applyCloudCareer(snapshot){
+async function applyCloudCareer(snapshot){
  if(!snapshot||snapshot.version!==2)throw new Error("The cloud career version is not supported.");
  if(snapshot.position){
   player.position.set(Number(snapshot.position.x)||player.position.x,Number(snapshot.position.y)||player.position.y,Number(snapshot.position.z)||player.position.z);
   player.heading=Number(snapshot.heading)||0;
  }
+ const previousAvatar=playerStyle.avatar;
  restoreCareer(snapshot);
+ if(playerStyle.avatar!==previousAvatar&&loader)await loadPlayerAvatarPath(playerStyle.avatar);
  if(playerModel){playerModel.position.copy(player.position);playerModel.rotation.y=player.heading;playerModel.visible=!vehicle.active;}
  if(vehicleMesh){
   scene.remove(vehicleMesh);vehicleMesh=makeVehicleModel(garage.selected,garage.paint);
@@ -406,7 +408,7 @@ async function cloudLoadCareer(){
  try{
   const result=await callApi("apiAccountLoadCareer",{sessionToken:accountToken});
   if(!result.found||!result.snapshot){notify("NO CLOUD CAREER SAVE YET");return;}
-  applyCloudCareer(result.snapshot);
+  await applyCloudCareer(result.snapshot);
   notify("CLOUD CAREER RESTORED · "+new Date(result.updatedAt).toLocaleString());
   closeMenu();
  }catch(error){notify(error&&error.message?error.message:"Cloud load failed.");}
@@ -422,13 +424,7 @@ async function changePlayerAvatar(category){
  const path=pool[Math.floor(Math.random()*pool.length)];
  try{
   notify("LOADING "+category.toUpperCase()+" CHARACTER…");
-  const gltf=await loader.loadAsync("/assets/humans/"+path);
-  const next=gltf.scene;
-  next.scale.setScalar(1);next.position.copy(player.position);next.rotation.y=player.heading;next.visible=!vehicle.active;
-  next.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
-  if(playerModel)scene.remove(playerModel);
-  playerModel=next;scene.add(playerModel);playerStyle.avatar=path;
-  applyPlayerOutfit(playerStyle.outfit);
+  await loadPlayerAvatarPath(path);
   saveGame(true);notify("CHARACTER UPDATED · "+category.toUpperCase());
   openMenu("shops");
  }catch(error){console.warn("[PORT SOLANA avatar selection]",error);notify("THAT CHARACTER MODEL COULD NOT BE LOADED");}
@@ -518,17 +514,29 @@ function changeVehicleModel(){
  vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;scene.add(vehicleMesh);
  vehicle.style=garage.selected;setEngineSound(garage.selected).catch(error=>console.warn("[PORT SOLANA engine]",error));
 }
+async function loadPlayerAvatarPath(path){
+ const safePath=/^h\d+_[a-z]+_[mf]\.glb$/i.test(path||"")?path:"h16_casual_m.glb";
+ const gltf=await loader.loadAsync("/assets/humans/"+safePath);
+ const next=gltf.scene;
+ next.scale.setScalar(1);next.position.copy(player.position);next.rotation.y=player.heading;next.visible=!vehicle.active;
+ next.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
+ if(playerModel)scene.remove(playerModel);
+ playerModel=next;scene.add(playerModel);playerStyle.avatar=safePath;
+ applyPlayerOutfit(playerStyle.outfit);
+ return true;
+}
 async function loadAvatar(){
  try{
   loader=window.__PS_GLTFLoaderFactory?window.__PS_GLTFLoaderFactory():null;
   if(!loader)throw new Error("Original GLTF loader was not exposed by the city renderer.");
   const avatarPath=/^h\d+_[a-z]+_[mf]\.glb$/i.test(playerStyle.avatar||"")?playerStyle.avatar:"h16_casual_m.glb";
   playerStyle.avatar=avatarPath;
-  const gltf=await loader.loadAsync("/assets/humans/"+avatarPath);
-  playerModel=gltf.scene;playerModel.scale.setScalar(1);playerModel.position.copy(player.position);
-  playerModel.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
-  scene.add(playerModel);applyPlayerOutfit(playerStyle.outfit);return true;
- }catch(error){console.warn("[PORT SOLANA avatar]",error);playerModel=makeFallbackPerson();playerModel.position.copy(player.position);scene.add(playerModel);return false;}
+  await loadPlayerAvatarPath(avatarPath);
+  return true;
+ }catch(error){
+  console.warn("[PORT SOLANA avatar]",error);
+  playerModel=makeFallbackPerson();playerModel.position.copy(player.position);scene.add(playerModel);return false;
+ }
 }
 async function loadAdditionalCityProps(){
  if(!loader)return;
