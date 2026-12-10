@@ -1024,3 +1024,111 @@ function testMiamiWorldTilePayload() {
   Logger.log(JSON.stringify(summary, null, 2));
   return summary;
 }
+
+
+/**
+ * Lists the original GLB models and checks their internal GLB/JSON structure.
+ * This is metadata-only: no model bytes are returned to the browser.
+ */
+function apiGetMiamiModelInventory() {
+  const root = DriveApp.getFolderById(PS_EXTRACTED_ASSET_FOLDER_ID);
+  const indexFiles = root.getFilesByName("PORT_SOLANA_ASSET_INDEX.json");
+  if (!indexFiles.hasNext()) throw new Error("Asset index not found. Build it first.");
+  const index = JSON.parse(indexFiles.next().getBlob().getDataAsString("UTF-8"));
+  const manifestItem = index.files.find(function(item) { return item.path === "miami/manifest.json"; });
+  if (!manifestItem) throw new Error("Miami manifest missing from the asset index.");
+  const mapManifest = JSON.parse(DriveApp.getFileById(manifestItem.id).getBlob().getDataAsString("UTF-8"));
+
+  const models = index.files.filter(function(item) {
+    return /\\.glb$/i.test(item.path);
+  }).map(function(item) {
+    const bytes = DriveApp.getFileById(item.id).getBlob().getBytes();
+    function u32(offset) {
+      return ((bytes[offset] & 255) |
+        ((bytes[offset + 1] & 255) << 8) |
+        ((bytes[offset + 2] & 255) << 16) |
+        ((bytes[offset + 3] & 255) << 24)) >>> 0;
+    }
+    const magic = bytes.length >= 4 ? String.fromCharCode(bytes[0] & 255, bytes[1] & 255, bytes[2] & 255, bytes[3] & 255) : "";
+    const version = bytes.length >= 8 ? u32(4) : 0;
+    const declaredLength = bytes.length >= 12 ? u32(8) : 0;
+    let json = null;
+    let jsonError = null;
+    if (magic === "glTF" && version === 2 && bytes.length >= 20) {
+      const chunkLength = u32(12);
+      const chunkType = u32(16);
+      if (chunkType === 0x4E4F534A && chunkLength > 0 && chunkLength <= bytes.length - 20) {
+        try {
+          const jsonText = Utilities.newBlob(bytes.slice(20, 20 + chunkLength)).getDataAsString("UTF-8").replace(/\\u0000+$/g, "").trim();
+          json = JSON.parse(jsonText);
+        } catch (error) {
+          jsonError = String(error && error.message ? error.message : error).slice(0, 160);
+        }
+      } else {
+        jsonError = "GLB JSON chunk header is invalid.";
+      }
+    } else {
+      jsonError = "Not a GLB v2 file.";
+    }
+
+    const buffers = json && Array.isArray(json.buffers) ? json.buffers : [];
+    const images = json && Array.isArray(json.images) ? json.images : [];
+    const primitives = json && Array.isArray(json.meshes) ? json.meshes.reduce(function(sum, mesh) {
+      return sum + (Array.isArray(mesh.primitives) ? mesh.primitives.length : 0);
+    }, 0) : 0;
+    return {
+      path: item.path,
+      name: item.name,
+      bytes: item.bytes,
+      mimeType: item.mimeType,
+      validGlbV2: !jsonError && declaredLength === bytes.length,
+      declaredLength: declaredLength,
+      meshCount: json && Array.isArray(json.meshes) ? json.meshes.length : 0,
+      primitiveCount: primitives,
+      nodeCount: json && Array.isArray(json.nodes) ? json.nodes.length : 0,
+      materialCount: json && Array.isArray(json.materials) ? json.materials.length : 0,
+      imageCount: images.length,
+      externalBufferUris: buffers.filter(function(buffer) { return !!buffer.uri; }).map(function(buffer) { return buffer.uri; }),
+      externalImageUris: images.filter(function(image) { return !!image.uri; }).map(function(image) { return image.uri; }),
+      embeddedImageCount: images.filter(function(image) { return image.bufferView !== undefined; }).length,
+      error: jsonError
+    };
+  });
+
+  models.sort(function(a, b) { return a.path.localeCompare(b.path); });
+  return {
+    ok: true,
+    modelCount: models.length,
+    totalModelBytes: models.reduce(function(sum, item) { return sum + item.bytes; }, 0),
+    props: mapManifest.props || [],
+    models: models
+  };
+}
+
+/** Run from Apps Script to see which original models are ready for direct loading. */
+function testMiamiModelInventory() {
+  const result = apiGetMiamiModelInventory();
+  const summary = {
+    ok: result.ok,
+    modelCount: result.modelCount,
+    totalModelMegabytes: Math.round(result.totalModelBytes / 1048576 * 100) / 100,
+    propTypes: result.props,
+    models: result.models.map(function(model) {
+      return {
+        path: model.path,
+        megabytes: Math.round(model.bytes / 1048576 * 1000) / 1000,
+        validGlbV2: model.validGlbV2,
+        meshCount: model.meshCount,
+        primitiveCount: model.primitiveCount,
+        materialCount: model.materialCount,
+        imageCount: model.imageCount,
+        externalBufferUris: model.externalBufferUris,
+        externalImageUris: model.externalImageUris,
+        embeddedImageCount: model.embeddedImageCount,
+        error: model.error
+      };
+    })
+  };
+  Logger.log(JSON.stringify(summary, null, 2));
+  return summary;
+}
