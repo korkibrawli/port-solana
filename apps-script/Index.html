@@ -511,6 +511,16 @@ async function changePlayerAvatar(category){
   openMenu("shops");
  }catch(error){console.warn("[PORT SOLANA avatar selection]",error);notify("THAT CHARACTER MODEL COULD NOT BE LOADED");}
 }
+async function changeSpecificPlayerAvatar(path){
+ const safe=normalisePlayerAvatar(path);
+ if(safe.indexOf("characters/")!==0)return;
+ try{
+  notify("LOADING ORIGINAL CHARACTER…");
+  await loadPlayerAvatarPath(safe);
+  saveGame(true);notify("ORIGINAL CHARACTER SELECTED");
+  openMenu("shops");
+ }catch(error){console.warn("[PORT SOLANA special avatar]",error);notify("THAT ORIGINAL CHARACTER COULD NOT BE LOADED");}
+}
 function applyPlayerOutfit(color){
  playerStyle.outfit=color;
  if(playerModel)playerModel.traverse(object=>{
@@ -598,9 +608,17 @@ function changeVehicleModel(){
  vehicle.style=garage.selected;vehicle.modelKey=key;
  setEngineSound(key).catch(error=>console.warn("[PORT SOLANA engine]",error));
 }
+function normalisePlayerAvatar(path){
+ const value=String(path||"");
+ const special=["characters/Michelle.glb","characters/Xbot.glb","characters/readyplayer.me.glb"];
+ if(special.indexOf(value)>=0)return value;
+ if(value==="player.glb"||/^h\d+_[a-z]+_[mf]\.glb$/i.test(value))return value;
+ return "player.glb";
+}
 async function loadPlayerAvatarPath(path){
- const safePath=path==="player.glb"?"player.glb":/^h\d+_[a-z]+_[mf]\.glb$/i.test(path||"")?path:"player.glb";
- const gltf=await loader.loadAsync("/assets/humans/"+safePath);
+ const safePath=normalisePlayerAvatar(path);
+ const assetPath=safePath.indexOf("characters/")===0?"/assets/"+safePath:"/assets/humans/"+safePath;
+ const gltf=await loader.loadAsync(assetPath);
  const next=gltf.scene;
  next.scale.setScalar(1);next.position.copy(player.position);next.rotation.y=player.heading;next.visible=!vehicle.active;
  next.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
@@ -613,7 +631,7 @@ async function loadAvatar(){
  try{
   loader=window.__PS_GLTFLoaderFactory?window.__PS_GLTFLoaderFactory():null;
   if(!loader)throw new Error("Original GLTF loader was not exposed by the city renderer.");
-  const avatarPath=playerStyle.avatar==="player.glb"?"player.glb":/^h\d+_[a-z]+_[mf]\.glb$/i.test(playerStyle.avatar||"")?playerStyle.avatar:"player.glb";
+  const avatarPath=normalisePlayerAvatar(playerStyle.avatar);
   playerStyle.avatar=avatarPath;
   await loadPlayerAvatarPath(avatarPath);
   return true;
@@ -1308,6 +1326,10 @@ function openMenu(kind){
    '<button class="menu-option" data-avatar="sport"><strong>SPORT LOOK</strong><span>Athletic clothing</span></button>'+
    '<button class="menu-option" data-avatar="port"><strong>PORT LOOK</strong><span>Workwear style</span></button>'+
    '<button class="menu-option" data-avatar="nightlife"><strong>NIGHTLIFE LOOK</strong><span>Evening city clothing</span></button>'+
+   '</div><div class="menu-section">SPECIAL ORIGINAL CHARACTERS</div><div class="menu-grid">'+
+   '<button class="menu-option" data-special-avatar="characters/Michelle.glb"><strong>MICHELLE</strong><span>Original source character model</span></button>'+
+   '<button class="menu-option" data-special-avatar="characters/Xbot.glb"><strong>XBOT</strong><span>Original robotic character model</span></button>'+
+   '<button class="menu-option" data-special-avatar="characters/readyplayer.me.glb"><strong>READY PLAYER ME</strong><span>Original avatar model</span></button>'+
    '</div><div class="menu-section">OUTFIT COLOURS · 80 CREDITS</div><div class="swatches">'+
    palette.map(c=>'<button class="swatch" data-outfit="'+c+'" style="background:'+c+'" aria-label="Outfit '+c+'"></button>').join("")+
    '</div><div class="menu-section">PHOTO EQUIPMENT</div><div class="menu-grid">'+
@@ -1316,6 +1338,7 @@ function openMenu(kind){
    '</div><p class="menu-note">Wallet: '+cash.toLocaleString()+' credits · Current avatar: '+(playerStyle.avatar||"h16_casual_m.glb")+'</p>';
   content.querySelectorAll("[data-outfit]").forEach(btn=>btn.addEventListener("click",()=>buyOutfit(btn.dataset.outfit)));
   content.querySelectorAll("[data-avatar]").forEach(btn=>btn.addEventListener("click",()=>changePlayerAvatar(btn.dataset.avatar)));
+  content.querySelectorAll("[data-special-avatar]").forEach(btn=>btn.addEventListener("click",()=>changeSpecificPlayerAvatar(btn.dataset.specialAvatar)));
   const lens=content.querySelector("[data-lens]");
   lens.disabled=playerStyle.photoLens>=2;
   lens.addEventListener("click",buyPhotoLens);
@@ -1667,7 +1690,7 @@ function restoreCareer(save){
  if(save.playerStyle){
   playerStyle.outfit=/^#[0-9a-f]{6}$/i.test(save.playerStyle.outfit||"")?save.playerStyle.outfit:"#2e8b85";
   playerStyle.photoLens=Math.max(0,Math.min(2,Number(save.playerStyle.photoLens)||0));
-  playerStyle.avatar=save.playerStyle.avatar==="player.glb"?"player.glb":/^h\d+_[a-z]+_[mf]\.glb$/i.test(save.playerStyle.avatar||"")?save.playerStyle.avatar:"player.glb";
+  playerStyle.avatar=normalisePlayerAvatar(save.playerStyle.avatar);
  }
  ownedProperties=Array.isArray(save.properties)?save.properties:[];
  if(save.vehicle){
