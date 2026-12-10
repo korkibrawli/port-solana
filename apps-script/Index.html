@@ -112,11 +112,13 @@ body{font-family:Inter,Arial,sans-serif}
   <div class="stat"><small>CITY JOB</small><strong id="jobHud">FREE ROAM</strong></div>
  </div>
  <div id="toast"></div>
- <div id="jobHint">ZQSD MOVE · E INTERACT · G GARAGE · J JOBS · DRAG TO LOOK</div>
+ <div id="jobHint">ZQSD MOVE · E INTERACT · G GARAGE · J JOBS · O PROPERTIES · C CAREER</div>
  <div id="bottomActions">
   <button class="hud-btn" id="mapButton">MAP</button>
   <button class="hud-btn" id="jobsButton">CITY JOBS</button>
   <button class="hud-btn" id="garageButton">GARAGE</button>
+  <button class="hud-btn" id="propertiesButton">PROPERTIES</button>
+  <button class="hud-btn" id="careerButton">CAREER</button>
   <button class="hud-btn primary" id="saveButton">SAVE</button>
  </div>
  <div id="touchPad"><button data-key="z">▲</button><button data-key="q">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div>
@@ -242,7 +244,7 @@ function makeFallbackPerson(){
  const shirt=new THREE.PSMeshStandardMaterial({color:0x2e8b85,roughness:.9});
  const pants=new THREE.PSMeshStandardMaterial({color:0x202a35,roughness:.94});
  const skin=new THREE.PSMeshStandardMaterial({color:0x98704f,roughness:.95});
- const torso=new THREE.PSMesh(new THREE.PSBoxGeometry(.48,.72,.27),shirt);torso.position.y=1.18;root.add(torso);
+ const torso=new THREE.PSMesh(new THREE.PSBoxGeometry(.48,.72,.27),shirt);torso.name="shirt";torso.position.y=1.18;root.add(torso);
  const head=new THREE.PSMesh(new THREE.PSSphereGeometry(.19,12,10),skin);head.position.y=1.72;root.add(head);
  const legL=new THREE.PSMesh(new THREE.PSBoxGeometry(.17,.55,.18),pants),legR=legL.clone();
  legL.position.set(-.13,.52,0);legR.position.set(.13,.52,0);root.add(legL,legR);
@@ -418,7 +420,7 @@ async function loadAvatar(){
   const gltf=await loader.loadAsync("/assets/humans/h16_casual_m.glb");
   playerModel=gltf.scene;playerModel.scale.setScalar(1);playerModel.position.copy(player.position);
   playerModel.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
-  scene.add(playerModel);return true;
+  scene.add(playerModel);applyPlayerOutfit(playerStyle.outfit);return true;
  }catch(error){console.warn("[PORT SOLANA avatar]",error);playerModel=makeFallbackPerson();playerModel.position.copy(player.position);scene.add(playerModel);return false;}
 }
 async function loadAdditionalCityProps(){
@@ -819,6 +821,7 @@ function onKeyDown(event){
  if(key==="e"&&!keys.e){keys.e=true;if(!paused&&!$("menu").classList.contains("show"))interact();}
  if(key==="g"&&!event.repeat)openMenu("garage");
  if(key==="j"&&!event.repeat)openMenu("jobs");
+ if(key==="o"&&!event.repeat)openMenu("properties");
  if(key==="m"&&!event.repeat)openMenu("map");
  if(key==="c"&&!event.repeat)openMenu("career");
  if((key==="escape"||key==="p")&&!event.repeat){if($("menu").classList.contains("show"))closeMenu();else{paused=!paused;$("pause").classList.toggle("show",paused);}}
@@ -1012,6 +1015,8 @@ function restoreCareer(save){
 function initActions(){
  $("garageButton").addEventListener("click",()=>openMenu("garage"));
  $("jobsButton").addEventListener("click",()=>openMenu("jobs"));
+ $("propertiesButton").addEventListener("click",()=>openMenu("properties"));
+ $("careerButton").addEventListener("click",()=>openMenu("career"));
  $("mapButton").addEventListener("click",()=>openMenu("map"));
  $("saveButton").addEventListener("click",()=>saveGame(false));
 }
