@@ -296,6 +296,116 @@ function testOriginalRendererAssetDelivery() {
  * It is intentionally small so the first RPC test exercises actual binary
  * transport without requiring Drive setup or a large asset transfer.
  */
+
+/**
+ * Read-only coverage report for the original source asset tree.
+ * It inventories metadata only; it does not download binary files.
+ */
+function apiGetOriginalAssetInventory() {
+  const cache = CacheService.getScriptCache();
+  const cacheKey = "ps:original:asset-inventory:v2";
+  const cached = cache.get(cacheKey);
+  if (cached) return JSON.parse(cached);
+
+  const url = "https://api.github.com/repos/" +
+    PS_ORIGINAL_SOURCE.repo + "/git/trees/" + PS_ORIGINAL_SOURCE.branch + "?recursive=1";
+  const response = UrlFetchApp.fetch(url, {
+    muteHttpExceptions: true,
+    followRedirects: true,
+    headers: { "User-Agent": "PORT-SOLANA-Apps-Script-Asset-Inventory" }
+  });
+  if (response.getResponseCode() !== 200) {
+    throw new Error("Could not inspect the original asset tree (" + response.getResponseCode() + ").");
+  }
+
+  const tree = JSON.parse(response.getContentText("UTF-8")).tree || [];
+  const files = tree.filter(function(item) {
+    return item.type === "blob" && item.path.indexOf("assets/") === 0;
+  });
+  const isAvailable = function(path) {
+    const knownRoot = /^(assets\/(city|env|miami|humans|audio|characters)\/)/.test(path);
+    const runtimeFile = /^assets\/(index-D9wqGt8m\.js|city-Cwog6g1X\.js|data-BShRbP5B\.js|devProvider-BNdltIcC\.js|elevated-DSxnYlI1\.js|index-CqK05b1a\.css)$/.test(path);
+    if (!knownRoot && !runtimeFile) return false;
+    if (/^assets\/audio\/(combat|guns|voices)\//i.test(path) ||
+        /^assets\/humans\/cop\d+_/i.test(path) ||
+        path === "assets/characters/Soldier.glb") return false;
+    return true;
+  };
+  const safe = files.filter(function(item) { return isAvailable(item.path); });
+  const sumBytes = function(list) {
+    return list.reduce(function(total, item) { return total + (item.size || 0); }, 0);
+  };
+  const countPrefix = function(prefix) {
+    return safe.filter(function(item) { return item.path.indexOf(prefix) === 0; });
+  };
+  const audioCount = function(name) {
+    return countPrefix("assets/audio/" + name + "/").length;
+  };
+  const cityModels = countPrefix("assets/city/models/").filter(function(item) {
+    return /\.(glb|gltf)$/i.test(item.path);
+  });
+  const civilianModels = countPrefix("assets/humans/").filter(function(item) {
+    return /^assets\/humans\/h\d+_[a-z]+_[mf]\.glb$/i.test(item.path);
+  });
+  const originalPlayer = countPrefix("assets/humans/").filter(function(item) {
+    return item.path === "assets/humans/player.glb";
+  });
+  const specialCharacters = countPrefix("assets/characters/").filter(function(item) {
+    return /\.(glb|gltf)$/i.test(item.path);
+  });
+  const audio = {
+    ambience: audioCount("ambience"),
+    engines: audioCount("engines"),
+    footsteps: audioCount("footsteps"),
+    vehicles: audioCount("vehicles"),
+    venues: audioCount("venues")
+  };
+  audio.includedTotal = audio.ambience + audio.engines + audio.footsteps +
+    audio.vehicles + audio.venues;
+
+  const result = {
+    ok: true,
+    sourceRepository: PS_ORIGINAL_SOURCE.repo,
+    sourceBranch: PS_ORIGINAL_SOURCE.branch,
+    sourceAssetFiles: files.length,
+    sourceMegabytes: Math.round(sumBytes(files) / 1048576 * 100) / 100,
+    availableAssetFiles: safe.length,
+    availableMegabytes: Math.round(sumBytes(safe) / 1048576 * 100) / 100,
+    groups: {
+      cityFiles: countPrefix("assets/city/").length,
+      cityModels: cityModels.length,
+      environmentFiles: countPrefix("assets/env/").length,
+      miamiMapFiles: countPrefix("assets/miami/").length,
+      civilianHumanModels: civilianModels.length,
+      originalPlayerModel: originalPlayer.length,
+      specialCharacterModels: specialCharacters.length,
+      humanAtlasAndDecoderFiles: countPrefix("assets/humans/").filter(function(item) {
+        return !/\.glb$/i.test(item.path);
+      }).length,
+      audio: audio,
+      runtimeModules: safe.filter(function(item) {
+        return /^assets\/(index-D9wqGt8m\.js|city-Cwog6g1X\.js|data-BShRbP5B\.js|devProvider-BNdltIcC\.js|elevated-DSxnYlI1\.js|index-CqK05b1a\.css)$/.test(item.path);
+      }).length
+    },
+    excludedForCivilianEdition: {
+      combatAudio: files.filter(function(item) { return /^assets\/audio\/combat\//i.test(item.path); }).length,
+      weaponAudio: files.filter(function(item) { return /^assets\/audio\/guns\//i.test(item.path); }).length,
+      voiceAudio: files.filter(function(item) { return /^assets\/audio\/voices\//i.test(item.path); }).length,
+      uniformedCopModels: files.filter(function(item) { return /^assets\/humans\/cop\d+_/i.test(item.path); }).length,
+      soldierCharacterModels: files.filter(function(item) { return item.path === "assets/characters/Soldier.glb"; }).length
+    }
+  };
+  cache.put(cacheKey, JSON.stringify(result), 21600);
+  return result;
+}
+
+/** Run from the Apps Script editor to check the complete source asset catalogue. */
+function testOriginalAssetLibraryCoverage() {
+  const result = apiGetOriginalAssetInventory();
+  Logger.log(JSON.stringify(result, null, 2));
+  return result;
+}
+
 function apiGetTestAsset() {
   return {
     ok: true,
