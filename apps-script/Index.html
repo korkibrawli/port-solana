@@ -147,7 +147,7 @@ let player=null,playerModel=null,playerRig=null,playerAnimationPhase=0,vehicle=n
 let weatherRaining=false,rainMesh=null,rainGeometry=null,rainVelocities=null,rainCount=520;
 let propModels=[],collectibles=[],jobTargets=[],jobMarkers=[],properties=[],ownedProperties=[];
 let cash=500,xp=0,level=1,stats={deliveries:0,taxiFares:0,races:0,tokens:0,photos:0};
-let garage={owned:["compact"],selected:"compact",paint:"#087d78",engine:0,handling:0};
+let garage={owned:["compact"],selected:"compact",modelKey:"compact",ownedModels:["compact"],paint:"#087d78",engine:0,handling:0};
 let playerStyle={outfit:"#2e8b85",photoLens:0,avatar:"player.glb"};
 let accountToken=localStorage.getItem(ACCOUNT_KEY)||"",accountProfile=null,accountBusy=false;
 let mission={kind:"",active:false,index:0,startedAt:0,duration:0,targets:[]};
@@ -585,15 +585,17 @@ function restoreSave(spawn){
  worldDay=Number(save.time)||12;updateHud();return player.position;
 }
 function spawnVehicle(){
- vehicle={position:player.position.clone().add(new THREE.PSVector3(5,0,6)),heading:0,speed:0,active:false,style:garage.selected};
+ vehicle={position:player.position.clone().add(new THREE.PSVector3(5,0,6)),heading:0,speed:0,active:false,style:garage.selected,modelKey:garage.modelKey||"compact",steering:0};
  vehicle.position.y=groundAt(vehicle.position.x,vehicle.position.z);
- vehicleMesh=makeVehicleModel(garage.selected,garage.paint);vehicleMesh.position.copy(vehicle.position);scene.add(vehicleMesh);
+ vehicleMesh=makeVehicleModel(vehicle.modelKey,garage.paint);vehicleMesh.position.copy(vehicle.position);scene.add(vehicleMesh);
 }
 function changeVehicleModel(){
  if(vehicleMesh)scene.remove(vehicleMesh);
- vehicleMesh=makeVehicleModel(garage.selected,garage.paint);
+ const key=garage.modelKey||({compact:"compact",sport:"pico_rs",suv:"suv",van:"van"})[garage.selected]||"compact";
+ vehicleMesh=makeVehicleModel(key,garage.paint);
  vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;scene.add(vehicleMesh);
- vehicle.style=garage.selected;setEngineSound(garage.selected).catch(error=>console.warn("[PORT SOLANA engine]",error));
+ vehicle.style=garage.selected;vehicle.modelKey=key;
+ setEngineSound(key).catch(error=>console.warn("[PORT SOLANA engine]",error));
 }
 async function loadPlayerAvatarPath(path){
  const safePath=path==="player.glb"?"player.glb":/^h\d+_[a-z]+_[mf]\.glb$/i.test(path||"")?path:"player.glb";
@@ -1060,7 +1062,11 @@ function updateAmbientEvents(now){
  if(path)playOneShot(path,.08+Math.random()*.08);
 }
 async function setEngineSound(style){
- const type=style==="sport"||style==="suv"?"v8":style==="van"?"diesel":"i4";
+ const spec=originalVehicleSpecs&&originalVehicleSpecs[style];
+ const cls=spec&&spec.cls||style;
+ const type=["van","pickup","truck","bus"].includes(cls)?"diesel":
+  ["sports","super","muscle","suv","sport"].includes(cls)?"v8":
+  cls==="van"?"diesel":"i4";
  if(type===engineSoundKind&&engineIdle&&engineMove&&engineHigh)return;
  const [idle,moving,high]=await Promise.all([
   createAudio("audio/vehicles/"+type+"_idle.ogg",true,.38),
@@ -1233,22 +1239,32 @@ function openMenu(kind){
  $("menu").classList.add("show");
  if(kind==="garage"){
   title.textContent="VEHICLE GARAGE";
-  const vehicles=[
-   ["compact","CITY COMPACT",0,"Balanced city car"],
-   ["sport","SPORT COUPE",2600,"Faster acceleration and higher top speed"],
-   ["suv","CITY SUV",1900,"More room and a taller ride"],
-   ["van","DELIVERY VAN",1400,"Utility body for courier work"]
+  const classVehicles=[
+   ["compact","CITY COMPACT",0,"A balanced everyday car"],
+   ["sport","SPORT COUPE",2600,"Faster handling and acceleration"],
+   ["suv","CITY SUV",1900,"A taller all-rounder"],
+   ["van","DELIVERY VAN",1400,"Utility and cargo models"]
   ];
-  content.innerHTML='<p class="menu-intro">Choose a vehicle, customise its paint and upgrade performance. Purchases are saved on this device.</p>'+
-   '<div class="menu-section">YOUR GARAGE</div><div class="menu-grid">'+
-   vehicles.map(v=>'<button class="menu-option" data-car="'+v[0]+'"><strong>'+v[1]+' · '+(garage.owned.includes(v[0])?"OWNED":v[2]+' credits')+'</strong><span>'+v[3]+'</span></button>').join("")+
+  const fleet=getOriginalCivilianVehicleKeys();
+  const fleetCards=fleet.map(key=>{
+   const spec=originalVehicleSpecs[key]||{};
+   const cost=originalVehiclePrice(key);
+   const owned=garage.ownedModels.includes(key);
+   const selected=garage.modelKey===key;
+   return '<button class="menu-option" data-model="'+key+'"><strong>'+String(spec.label||key).toUpperCase()+' · '+(selected?"SELECTED":owned?"OWNED":cost+" CREDITS")+'</strong><span>'+String(spec.cls||"vehicle").toUpperCase()+' · '+(owned?"Ready in your garage":"Purchase original model")+'</span></button>';
+  }).join("");
+  content.innerHTML='<p class="menu-intro">Choose from the original source vehicle fleet. Each car uses the source-built body, glass, wheels, lights and materials. Purchases are saved in your career.</p>'+
+   '<div class="menu-section">QUICK GARAGE CLASSES</div><div class="menu-grid">'+
+   classVehicles.map(v=>'<button class="menu-option" data-car="'+v[0]+'"><strong>'+v[1]+' · '+(garage.owned.includes(v[0])?"UNLOCKED":v[2]+" CREDITS")+'</strong><span>'+v[3]+'</span></button>').join("")+
+   '</div><div class="menu-section">ORIGINAL CIVILIAN FLEET · '+fleet.length+' MODELS</div><div class="menu-grid">'+fleetCards+
    '</div><div class="menu-section">PAINT SHOP · 120 CREDITS</div><div class="swatches">'+
    palette.map(c=>'<button class="swatch" data-paint="'+c+'" style="background:'+c+'"></button>').join("")+
-   '</div><div class="menu-section">PERFORMANCE</div><div class="menu-grid">'+
+   '</div><div class="menu-section">PERFORMANCE UPGRADES</div><div class="menu-grid">'+
    '<button class="menu-option" data-upgrade="engine"><strong>ENGINE UPGRADE</strong><span>450 credits · level '+garage.engine+'/3</span></button>'+
    '<button class="menu-option" data-upgrade="handling"><strong>HANDLING UPGRADE</strong><span>350 credits · level '+garage.handling+'/3</span></button>'+
-   '</div><p class="menu-note">Wallet: '+cash.toLocaleString()+' credits · Selected: '+garage.selected.toUpperCase()+'</p>';
+   '</div><p class="menu-note">Wallet: '+cash.toLocaleString()+' credits · Current model: '+((originalVehicleSpecs[garage.modelKey]||{}).label||garage.modelKey)+'</p>';
   content.querySelectorAll("[data-car]").forEach(btn=>btn.addEventListener("click",()=>purchaseCar(btn.dataset.car)));
+  content.querySelectorAll("[data-model]").forEach(btn=>btn.addEventListener("click",()=>purchaseOriginalVehicle(btn.dataset.model)));
   content.querySelectorAll("[data-paint]").forEach(btn=>btn.addEventListener("click",()=>purchasePaint(btn.dataset.paint)));
   content.querySelectorAll("[data-upgrade]").forEach(btn=>btn.addEventListener("click",()=>purchaseUpgrade(btn.dataset.upgrade)));
  }else if(kind==="jobs"){
@@ -1342,8 +1358,45 @@ function openMenu(kind){
 function closeMenu(){$("menu").classList.remove("show");}
 function purchaseCar(id){
  const prices={compact:0,sport:2600,suv:1900,van:1400};
- if(!garage.owned.includes(id)){const cost=prices[id]||0;if(cash<cost){notify("NOT ENOUGH MONEY");return;}cash-=cost;garage.owned.push(id);}
- garage.selected=id;changeVehicleModel();saveGame(true);updateHud();openMenu("garage");
+ const defaults={compact:"compact",sport:"pico_rs",suv:"suv",van:"van"};
+ if(!garage.owned.includes(id)){
+  const cost=prices[id]||0;
+  if(cash<cost){notify("NOT ENOUGH MONEY");return;}
+  cash-=cost;garage.owned.push(id);
+ }
+ garage.selected=id;
+ const model=defaults[id]||"compact";
+ if(!garage.ownedModels.includes(model))garage.ownedModels.push(model);
+ garage.modelKey=model;
+ changeVehicleModel();saveGame(true);updateHud();openMenu("garage");
+}
+function vehicleClassForModel(spec){
+ const cls=spec&&spec.cls||"compact";
+ if(["sports","super","muscle"].includes(cls))return"sport";
+ if(["suv","pickup"].includes(cls))return"suv";
+ if(["van","truck","bus"].includes(cls))return"van";
+ return"compact";
+}
+function originalVehiclePrice(key){
+ if(key==="compact")return 0;
+ const spec=originalVehicleSpecs&&originalVehicleSpecs[key];
+ const cls=spec&&spec.cls||"compact";
+ const prices={compact:1200,sedan:2200,sports:4200,super:12500,muscle:4800,suv:3900,pickup:4600,van:4300,truck:8200,bus:10500};
+ return prices[cls]||2500;
+}
+function purchaseOriginalVehicle(key){
+ const spec=originalVehicleSpecs&&originalVehicleSpecs[key];
+ const safe=getOriginalCivilianVehicleKeys();
+ if(!spec||safe.indexOf(key)<0){notify("THIS VEHICLE IS NOT AVAILABLE");return;}
+ const cost=originalVehiclePrice(key);
+ if(!garage.ownedModels.includes(key)){
+  if(cash<cost){notify("NOT ENOUGH MONEY · "+cost+" CREDITS REQUIRED");return;}
+  cash-=cost;garage.ownedModels.push(key);
+ }
+ garage.modelKey=key;garage.selected=vehicleClassForModel(spec);
+ if(!garage.owned.includes(garage.selected))garage.owned.push(garage.selected);
+ changeVehicleModel();saveGame(true);updateHud();openMenu("garage");
+ notify((spec.label||key).toUpperCase()+" SELECTED");
 }
 function purchasePaint(color){
  if(cash<120){notify("NOT ENOUGH MONEY FOR PAINT");return;}cash-=120;setVehiclePaint(color);playCatalogSound("venues","cash_register",.24);updateHud();openMenu("garage");
@@ -1580,6 +1633,10 @@ function restoreCareer(save){
  if(save.garage){
   garage.owned=Array.isArray(save.garage.owned)?save.garage.owned.filter(k=>["compact","sport","suv","van"].includes(k)):["compact"];
   if(!garage.owned.includes("compact"))garage.owned.unshift("compact");
+  const safeFleet=getOriginalCivilianVehicleKeys();
+  garage.ownedModels=Array.isArray(save.garage.ownedModels)?save.garage.ownedModels.filter(k=>safeFleet.includes(k)):["compact"];
+  if(!garage.ownedModels.includes("compact"))garage.ownedModels.unshift("compact");
+  garage.modelKey=garage.ownedModels.includes(save.garage.modelKey)?save.garage.modelKey:"compact";
   garage.selected=garage.owned.includes(save.garage.selected)?save.garage.selected:"compact";
   garage.paint=/^#[0-9a-f]{6}$/i.test(save.garage.paint||"")?save.garage.paint:"#087d78";
   garage.engine=Math.max(0,Math.min(3,Number(save.garage.engine)||0));
