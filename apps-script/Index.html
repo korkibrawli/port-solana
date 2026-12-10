@@ -468,7 +468,7 @@ async function applyCloudCareer(snapshot){
  if(vehicleMesh){
   scene.remove(vehicleMesh);vehicleMesh=makeVehicleModel(garage.modelKey||garage.selected,garage.paint);
   vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;scene.add(vehicleMesh);
-  vehicle.modelKey=garage.modelKey||garage.selected;
+  vehicle.modelKey=garage.modelKey||garage.selected;vehicle.style=garage.selected;
  }
  removeJobMarkers();
  if(mission.active)mission.targets.forEach((point,index)=>jobMarkers.push(add3DMarker(point,mission.kind==="race"?0xffad60:mission.kind==="sightseeing"?0xffd36a:0x40e5cd,String(index+1))));
@@ -1067,18 +1067,27 @@ function updateAmbientEvents(now){
 async function setEngineSound(style){
  const spec=originalVehicleSpecs&&originalVehicleSpecs[style];
  const cls=spec&&spec.cls||style;
- const type=["van","pickup","truck","bus"].includes(cls)?"diesel":
-  ["sports","super","muscle","suv","sport"].includes(cls)?"v8":"i4";
+ const engineCode=String(spec&&spec.eng||"i4").toLowerCase();
+ const type=cls==="bus"?"bus":
+  cls==="van"||cls==="pickup"||cls==="truck"||engineCode.startsWith("dsl")?"diesel":
+  engineCode.startsWith("v6")?"v6":
+  /^(v8|v10|v12|w16)/.test(engineCode)?"v8":"i4";
+ const movingFile=type==="v6"?"v6_low":type+"_mid";
+ const highFile=type==="v6"?"v6_low":type+"_high";
  if(type===engineSoundKind&&engineIdle&&engineMove&&engineHigh)return;
  const [idle,moving,high]=await Promise.all([
   createAudio("audio/vehicles/"+type+"_idle.ogg",true,.38),
-  createAudio("audio/vehicles/"+type+"_mid.ogg",true,.28),
-  createAudio("audio/vehicles/"+type+"_high.ogg",true,.20)
+  createAudio("audio/vehicles/"+movingFile+".ogg",true,.28),
+  createAudio("audio/vehicles/"+highFile+".ogg",true,.20)
  ]);
  engineIdle=idle;engineMove=moving;engineHigh=high;engineSoundKind=type;
  $("engineIdleAudio").src=idle.src;$("engineIdleAudio").volume=0;
  $("engineMoveAudio").src=moving.src;$("engineMoveAudio").volume=0;
- if(audioUnlocked&&vehicle.active){$("engineIdleAudio").play().catch(()=>{});$("engineMoveAudio").play().catch(()=>{});}
+ if(audioUnlocked&&vehicle.active){
+  $("engineIdleAudio").play().catch(()=>{});
+  $("engineMoveAudio").play().catch(()=>{});
+  engineHigh.play().catch(()=>{});
+ }
 }
 async function refreshAmbientSound(){
  const nextPath=chooseAmbientPath();
@@ -1098,7 +1107,7 @@ async function setupAudio(){
   currentAmbiencePath=chooseAmbientPath();
   ambientSound=await createAudio(currentAmbiencePath,true,.23);
   $("ambientAudio").src=ambientSound.src;$("ambientAudio").volume=.45;
-  await setEngineSound(garage.selected);
+  await setEngineSound(garage.modelKey||garage.selected);
   if(audioUnlocked)$("ambientAudio").play().catch(()=>{});
  }catch(error){console.warn("[PORT SOLANA audio]",error);}
 }
@@ -1126,22 +1135,19 @@ function playOneShot(path,volume){
  }).catch(error=>console.warn("[PORT SOLANA sound]",path,error));
 }
 function updateAudio(){
- const idle=$("engineIdleAudio"),moving=$("engineMoveAudio");
+ const idle=$("engineIdleAudio"),moving=$("engineMoveAudio"),high=engineHigh;
  if(!idle.src||!audioUnlocked)return;
  if(vehicle.active){
   const speed=Math.abs(vehicle.speed);
-  idle.volume=Math.max(.035,.22-speed*.004);
-  moving.volume=Math.min(.40,speed/42);
+  const highBlend=Math.min(.82,Math.max(0,(speed-13)/22));
+  idle.volume=Math.max(.035,.22-speed*.0038);
+  moving.volume=Math.min(.38,speed/34)*(1-highBlend*.75);
+  if(high){high.volume=highBlend*.32;if(high.paused)high.play().catch(()=>{});}
   if(idle.paused)idle.play().catch(()=>{});
   if(moving.paused)moving.play().catch(()=>{});
-  if(engineHigh){
-   engineHigh.volume=Math.max(0,Math.min(.28,(speed-9)/32));
-   if(engineHigh.volume>.015&&engineHigh.paused)engineHigh.play().catch(()=>{});
-   if(engineHigh.volume<=.015&&!engineHigh.paused)engineHigh.pause();
-  }
  }else{
   idle.pause();moving.pause();idle.volume=0;moving.volume=0;
-  if(engineHigh){engineHigh.pause();engineHigh.volume=0;}
+  if(high){high.pause();high.volume=0;}
  }
 }
 function interact(){
@@ -1601,7 +1607,7 @@ async function startGame(){
   vehicle={position:carSpawn.position.clone(),heading:carSpawn.heading||0,speed:0,active:false,style:garage.selected,modelKey:garage.modelKey||"compact",steering:0};
   restoreCareer(save);
   vehicleMesh=makeVehicleModel(garage.modelKey||garage.selected,garage.paint);vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;scene.add(vehicleMesh);
-  vehicle.modelKey=garage.modelKey||garage.selected;
+  vehicle.modelKey=garage.modelKey||garage.selected;vehicle.style=garage.selected;
   if(mission.active){mission.targets.forEach((point,index)=>jobMarkers.push(add3DMarker(point,mission.kind==="race"?0xffad60:mission.kind==="sightseeing"?0xffd36a:0x40e5cd,String(index+1))));}
   setProgress(58,"LOADING ORIGINAL PLAYER CHARACTER…");
   await loadAvatar();
