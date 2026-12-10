@@ -1738,3 +1738,298 @@ function testMiamiModelInventory() {
   Logger.log(JSON.stringify(summary, null, 2));
   return summary;
 }
+
+
+
+/* -------------------------------------------------------------------------
+ * OPTIONAL PLAYER ACCOUNTS AND PRIVATE CLOUD CAREER SAVES
+ * -------------------------------------------------------------------------
+ * The game still works as a guest. Accounts use a username and password only;
+ * no email address, phone number, birth date, or other profile data is stored.
+ */
+const PS_ACCOUNT_CONFIG = Object.freeze({
+  SESSION_TTL_SECONDS: 21600,
+  PASSWORD_HASH_ROUNDS: 700,
+  MAX_CAREER_CHARS: 220000
+});
+
+const PS_ACCOUNT_SHEETS = Object.freeze({
+  Users: ["userId","username","usernameKey","createdAt","passwordSalt","passwordHash","status"],
+  CareerSaves: ["userId","username","snapshotJson","updatedAt","revision"]
+});
+
+function psAccountDatabase_() {
+  const properties = PropertiesService.getScriptProperties();
+  let id = properties.getProperty("PORT_SOLANA_ACCOUNT_DB_ID");
+  if (id) return SpreadsheetApp.openById(id);
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    id = properties.getProperty("PORT_SOLANA_ACCOUNT_DB_ID");
+    if (!id) {
+      const spreadsheet = SpreadsheetApp.create("PORT SOLANA — Accounts and Career Saves");
+      id = spreadsheet.getId();
+      properties.setProperty("PORT_SOLANA_ACCOUNT_DB_ID", id);
+      const first = spreadsheet.getSheets()[0];
+      first.setName("Users");
+    }
+    const spreadsheet = SpreadsheetApp.openById(id);
+    Object.keys(PS_ACCOUNT_SHEETS).forEach(function(name) {
+      psAccountEnsureSheet_(spreadsheet, name, PS_ACCOUNT_SHEETS[name]);
+    });
+    return spreadsheet;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function psAccountEnsureSheet_(spreadsheet, name, headers) {
+  let sheet = spreadsheet.getSheetByName(name);
+  if (!sheet) sheet = spreadsheet.insertSheet(name);
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1,1,1,headers.length).setValues([headers]);
+    sheet.setFrozenRows(1);
+    sheet.getRange(1,1,1,headers.length).setFontWeight("bold");
+    sheet.autoResizeColumns(1,headers.length);
+    return;
+  }
+  const actual = sheet.getRange(1,1,1,headers.length).getValues()[0];
+  if (!headers.every(function(value,index){return String(actual[index]||"")===value;})) {
+    throw new Error("The PORT SOLANA account sheet schema is not compatible: "+name);
+  }
+}
+
+function psAccountSheet_(name) {
+  const spreadsheet = psAccountDatabase_();
+  const sheet = spreadsheet.getSheetByName(name);
+  if (!sheet) throw new Error("Account database sheet is missing: "+name);
+  return sheet;
+}
+
+function psAccountFindUserByKey_(key) {
+  const sheet=psAccountSheet_("Users"),last=sheet.getLastRow();
+  if(last<2)return null;
+  const rows=sheet.getRange(2,1,last-1,7).getValues();
+  for(let i=0;i<rows.length;i++)if(String(rows[i][2])===key)return{row:i+2,values:rows[i]};
+  return null;
+}
+
+function psAccountFindUserById_(id) {
+  const sheet=psAccountSheet_("Users"),last=sheet.getLastRow();
+  if(last<2)return null;
+  const rows=sheet.getRange(2,1,last-1,7).getValues();
+  for(let i=0;i<rows.length;i++)if(String(rows[i][0])===id)return{row:i+2,values:rows[i]};
+  return null;
+}
+
+function psAccountHashPassword_(password,salt) {
+  let digest=Utilities.computeHmacSha256Signature(password,salt,Utilities.Charset.UTF_8);
+  let result=Utilities.base64Encode(digest);
+  for(let i=1;i<PS_ACCOUNT_CONFIG.PASSWORD_HASH_ROUNDS;i++){
+    digest=Utilities.computeHmacSha256Signature(result,salt,Utilities.Charset.UTF_8);
+    result=Utilities.base64Encode(digest);
+  }
+  return result;
+}
+
+function psAccountConstantTimeEqual_(a,b) {
+  a=String(a||"");b=String(b||"");
+  if(a.length!==b.length)return false;
+  let mismatch=0;
+  for(let i=0;i<a.length;i++)mismatch|=a.charCodeAt(i)^b.charCodeAt(i);
+  return mismatch===0;
+}
+
+function psAccountRateKey_(usernameKey) {
+  const bytes=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,usernameKey,Utilities.Charset.UTF_8);
+  return "ps:account:login:"+Utilities.base64EncodeWebSafe(bytes);
+}
+
+function psAccountCheckRate_(usernameKey) {
+  const count=Number(CacheService.getScriptCache().get(psAccountRateKey_(usernameKey))||0);
+  if(count>=8)throw new Error("Too many sign-in attempts. Please wait a few minutes and try again.");
+}
+
+function psAccountRecordFailure_(usernameKey) {
+  const cache=CacheService.getScriptCache(),key=psAccountRateKey_(usernameKey);
+  cache.put(key,String(Number(cache.get(key)||0)+1),300);
+}
+
+function psAccountCreateSession_(userId) {
+  const token=(Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,"");
+  CacheService.getScriptCache().put("ps:account:session:"+token,JSON.stringify({
+    userId:userId,createdAt:new Date().toISOString()
+  }),PS_ACCOUNT_CONFIG.SESSION_TTL_SECONDS);
+  return token;
+}
+
+function psAccountPublicProfile_(row) {
+  return {
+    userId:String(row.values[0]),
+    username:String(row.values[1]),
+    createdAt:String(row.values[3])
+  };
+}
+
+function psAccountGetSessionUser_(token) {
+  token=String(token||"");
+  if(!/^[A-Za-z0-9]{50,80}$/.test(token))throw new Error("Your account session expired. Please sign in again.");
+  const cache=CacheService.getScriptCache().get("ps:account:session:"+token);
+  if(!cache)throw new Error("Your account session expired. Please sign in again.");
+  let session;
+  try{session=JSON.parse(cache);}catch(error){throw new Error("Your account session is invalid.");}
+  const user=psAccountFindUserById_(String(session.userId||""));
+  if(!user||String(user.values[6])!=="ACTIVE")throw new Error("This account is not active.");
+  return user;
+}
+
+function apiAccountRegister(payload) {
+  const username=String(payload&&payload.username||"").trim();
+  const password=String(payload&&payload.password||"");
+  const usernameKey=username.toLowerCase();
+  if(!/^[A-Za-z0-9_]{3,18}$/.test(username))throw new Error("Username must be 3–18 characters using letters, numbers or underscores.");
+  if(password.length<10||password.length>64)throw new Error("Password must be 10–64 characters.");
+  const salt=Utilities.getUuid()+Utilities.getUuid();
+  const hash=psAccountHashPassword_(password,salt);
+  const userId=Utilities.getUuid();
+  const createdAt=new Date().toISOString();
+  const lock=LockService.getScriptLock();lock.waitLock(20000);
+  try{
+    if(psAccountFindUserByKey_(usernameKey))throw new Error("That username is already registered.");
+    psAccountSheet_("Users").appendRow([userId,username,usernameKey,createdAt,salt,hash,"ACTIVE"]);
+  }finally{lock.releaseLock();}
+  const user=psAccountFindUserById_(userId);
+  return{ok:true,sessionToken:psAccountCreateSession_(userId),profile:psAccountPublicProfile_(user)};
+}
+
+function apiAccountLogin(payload) {
+  const usernameKey=String(payload&&payload.username||"").trim().toLowerCase();
+  const password=String(payload&&payload.password||"");
+  if(!/^[a-z0-9_]{3,18}$/.test(usernameKey)||!password)throw new Error("Invalid username or password.");
+  psAccountCheckRate_(usernameKey);
+  const user=psAccountFindUserByKey_(usernameKey);
+  if(!user||String(user.values[6])!=="ACTIVE"){
+    psAccountRecordFailure_(usernameKey);
+    throw new Error("Invalid username or password.");
+  }
+  const expected=String(user.values[5]),actual=psAccountHashPassword_(password,String(user.values[4]));
+  if(!psAccountConstantTimeEqual_(expected,actual)){
+    psAccountRecordFailure_(usernameKey);
+    throw new Error("Invalid username or password.");
+  }
+  CacheService.getScriptCache().remove(psAccountRateKey_(usernameKey));
+  return{ok:true,sessionToken:psAccountCreateSession_(String(user.values[0])),profile:psAccountPublicProfile_(user)};
+}
+
+function apiAccountProfile(payload) {
+  const user=psAccountGetSessionUser_(payload&&payload.sessionToken);
+  return{ok:true,profile:psAccountPublicProfile_(user)};
+}
+
+function apiAccountLogout(payload) {
+  const token=String(payload&&payload.sessionToken||"");
+  if(token)CacheService.getScriptCache().remove("ps:account:session:"+token);
+  return{ok:true};
+}
+
+function psAccountSanitizeCareer_(input) {
+  if(!input||typeof input!=="object"||Array.isArray(input))throw new Error("Career save is missing.");
+  function num(value,min,max,fallback){
+    const n=Number(value);
+    return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;
+  }
+  const p=input.position||{},v=input.vehicle||{},g=input.garage||{},style=input.playerStyle||{},stats=input.stats||{},cam=input.camera||{},m=input.mission||{};
+  const owned=Array.isArray(g.owned)?g.owned.filter(x=>["compact","sport","suv","van"].includes(x)).slice(0,4):["compact"];
+  const properties=Array.isArray(input.properties)?input.properties.filter(x=>["palmetto","bayview","harbor","neon"].includes(x)).slice(0,4):[];
+  const allowedMissions=["","courier","taxi","race","sightseeing"];
+  const targets=Array.isArray(m.targets)?m.targets.slice(0,8).map(point=>({
+    x:num(point&&point.x,-20000,20000,0),
+    y:num(point&&point.y,-500,10000,0),
+    z:num(point&&point.z,-20000,20000,0)
+  })):[];
+  const clean={
+    version:2,
+    savedAt:new Date().toISOString(),
+    position:{x:num(p.x,-20000,20000,3431.92),y:num(p.y,-500,10000,.15),z:num(p.z,-20000,20000,-111.82)},
+    heading:num(input.heading,-100000,100000,0),
+    vehicle:{
+      x:num(v.x,-20000,20000,3435),y:num(v.y,-500,10000,.15),z:num(v.z,-20000,20000,-105),
+      heading:num(v.heading,-100000,100000,0),speed:num(v.speed,-50,100,0),active:!!v.active
+    },
+    cash:num(input.cash,0,100000000,500),
+    xp:num(input.xp,0,100000000,0),
+    level:num(input.level,1,100000,1),
+    stats:{
+      deliveries:num(stats.deliveries,0,10000000,0),
+      taxiFares:num(stats.taxiFares,0,10000000,0),
+      races:num(stats.races,0,10000000,0),
+      tokens:num(stats.tokens,0,10000000,0),
+      photos:num(stats.photos,0,10000000,0)
+    },
+    garage:{
+      owned:owned.length?owned:["compact"],
+      selected:owned.includes(g.selected)?g.selected:"compact",
+      paint:/^#[0-9a-f]{6}$/i.test(g.paint||"")?g.paint:"#087d78",
+      engine:num(g.engine,0,3,0),handling:num(g.handling,0,3,0)
+    },
+    playerStyle:{
+      outfit:/^#[0-9a-f]{6}$/i.test(style.outfit||"")?style.outfit:"#2e8b85",
+      photoLens:num(style.photoLens,0,2,0)
+    },
+    properties:properties,
+    mission:{
+      kind:allowedMissions.includes(m.kind)?m.kind:"",
+      active:!!m.active&&targets.length>0,
+      index:num(m.index,0,Math.max(0,targets.length-1),0),
+      targets:targets
+    },
+    time:num(input.time,0,24,12),
+    camera:{
+      yaw:num(cam.yaw,-100000,100000,.55),
+      pitch:num(cam.pitch,.12,1.1,.42),
+      distance:num(cam.distance,7,40,15)
+    }
+  };
+  return clean;
+}
+
+function apiAccountSaveCareer(payload) {
+  const user=psAccountGetSessionUser_(payload&&payload.sessionToken);
+  const snapshot=psAccountSanitizeCareer_(payload&&payload.snapshot);
+  const json=JSON.stringify(snapshot);
+  if(json.length>PS_ACCOUNT_CONFIG.MAX_CAREER_CHARS)throw new Error("Career save is too large.");
+  const userId=String(user.values[0]),username=String(user.values[1]),now=new Date().toISOString();
+  const lock=LockService.getScriptLock();lock.waitLock(20000);
+  try{
+    const sheet=psAccountSheet_("CareerSaves"),last=sheet.getLastRow();
+    if(last>=2){
+      const rows=sheet.getRange(2,1,last-1,5).getValues();
+      for(let i=0;i<rows.length;i++){
+        if(String(rows[i][0])===userId){
+          const revision=(Number(rows[i][4])||0)+1;
+          sheet.getRange(i+2,2,1,4).setValues([[username,json,now,revision]]);
+          return{ok:true,updatedAt:now,revision:revision};
+        }
+      }
+    }
+    sheet.appendRow([userId,username,json,now,1]);
+    return{ok:true,updatedAt:now,revision:1};
+  }finally{lock.releaseLock();}
+}
+
+function apiAccountLoadCareer(payload) {
+  const user=psAccountGetSessionUser_(payload&&payload.sessionToken);
+  const sheet=psAccountSheet_("CareerSaves"),last=sheet.getLastRow();
+  if(last<2)return{ok:true,found:false,snapshot:null};
+  const rows=sheet.getRange(2,1,last-1,5).getValues(),userId=String(user.values[0]);
+  for(let i=0;i<rows.length;i++){
+    if(String(rows[i][0])===userId){
+      let snapshot;
+      try{snapshot=JSON.parse(String(rows[i][2]));}catch(error){throw new Error("Cloud career data is damaged.");}
+      return{ok:true,found:true,snapshot:snapshot,updatedAt:String(rows[i][3]),revision:Number(rows[i][4])||1};
+    }
+  }
+  return{ok:true,found:false,snapshot:null};
+}
+
