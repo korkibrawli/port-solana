@@ -183,7 +183,19 @@ async function flushAssetRequests(){
    if(!asset||!asset.ok){assetPromises.delete(request.path);request.reject(new Error("Original asset missing: "+request.path));return;}
    request.resolve({bytes:bytesFromBase64(asset.data),mime:asset.mimeType||"application/octet-stream",path:asset.path});
   });
- }catch(error){batch.forEach(request=>{assetPromises.delete(request.path);request.reject(error);});}
+ }catch(error){
+  // A single large texture can exceed the batch limit. Retry a smaller group
+  // before failing the individual asset request.
+  if(batch.length>1){
+   const mid=Math.ceil(batch.length/2);
+   pendingAssetRequests.unshift.apply(pendingAssetRequests,batch.slice(mid));
+   pendingAssetRequests.unshift.apply(pendingAssetRequests,batch.slice(0,mid));
+  }else{
+   const request=batch[0];
+   assetPromises.delete(request.path);
+   request.reject(error);
+  }
+ }
  if(pendingAssetRequests.length&&!assetFlushScheduled){assetFlushScheduled=true;setTimeout(flushAssetRequests,5);}
 }
 function assetPathFromUrl(value){
