@@ -38,7 +38,7 @@ function psNormalizeAssetPath_(input) {
       path.split("/").some(function(part) { return !part || part === "." || part === ".."; })) {
     throw new Error("Invalid original asset path.");
   }
-  const allowed = /^(city|env|miami|humans|audio|characters)\//.test(path) ||
+  const allowed = /^(city|env|miami|humans|audio)\//.test(path) ||
     /^(index-D9wqGt8m\.js|city-Cwog6g1X\.js|data-BShRbP5B\.js|devProvider-BNdltIcC\.js|elevated-DSxnYlI1\.js|index-CqK05b1a\.css)$/.test(path);
   if (!allowed) throw new Error("Asset path is outside the PORT SOLANA library.");
   if (/^audio\/(?:combat|guns)\//i.test(path) ||
@@ -1894,6 +1894,7 @@ function apiAccountRegister(payload) {
   const hash=psAccountHashPassword_(password,salt);
   const userId=Utilities.getUuid();
   const createdAt=new Date().toISOString();
+  psAccountDatabase_();
   const lock=LockService.getScriptLock();lock.waitLock(20000);
   try{
     if(psAccountFindUserByKey_(usernameKey))throw new Error("That username is already registered.");
