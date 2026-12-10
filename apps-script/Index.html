@@ -522,7 +522,7 @@ async function loadAvatar(){
  try{
   loader=window.__PS_GLTFLoaderFactory?window.__PS_GLTFLoaderFactory():null;
   if(!loader)throw new Error("Original GLTF loader was not exposed by the city renderer.");
-  const avatarPath=/^h\\d+_[a-z]+_[mf]\\.glb$/i.test(playerStyle.avatar||"")?playerStyle.avatar:"h16_casual_m.glb";
+  const avatarPath=/^h\d+_[a-z]+_[mf]\.glb$/i.test(playerStyle.avatar||"")?playerStyle.avatar:"h16_casual_m.glb";
   playerStyle.avatar=avatarPath;
   const gltf=await loader.loadAsync("/assets/humans/"+avatarPath);
   playerModel=gltf.scene;playerModel.scale.setScalar(1);playerModel.position.copy(player.position);
@@ -1295,7 +1295,7 @@ function restoreCareer(save){
  if(save.playerStyle){
   playerStyle.outfit=/^#[0-9a-f]{6}$/i.test(save.playerStyle.outfit||"")?save.playerStyle.outfit:"#2e8b85";
   playerStyle.photoLens=Math.max(0,Math.min(2,Number(save.playerStyle.photoLens)||0));
-  playerStyle.avatar=/^h\\d+_[a-z]+_[mf]\\.glb$/i.test(save.playerStyle.avatar||"")?save.playerStyle.avatar:"h16_casual_m.glb";
+  playerStyle.avatar=/^h\d+_[a-z]+_[mf]\.glb$/i.test(save.playerStyle.avatar||"")?save.playerStyle.avatar:"h16_casual_m.glb";
  }
  ownedProperties=Array.isArray(save.properties)?save.properties:[];
  if(save.vehicle){
