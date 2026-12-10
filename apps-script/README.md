@@ -1,28 +1,35 @@
-# PORT SOLANA — Apps Script Build
+# PORT SOLANA — Apps Script installation
 
-## Active source files
-- \`Code.gs\`: Apps Script page entrypoint, original Miami tile and model delivery endpoints, and bounded 3×3 tile-window endpoint.
-- \`Index.html\`: self-contained browser renderer, GLB parser, movement, driving, traffic, pedestrians, activities, garage, local saves and HUD.
-- \`appsscript.json\`: V8 runtime; Drive read and Sheets scopes.
+## Required project files
 
-## Required asset storage
-The server reads the private asset folder configured by \`PS_EXTRACTED_ASSET_FOLDER_ID\`. Keep the extracted asset folder and \`PORT_SOLANA_ASSET_INDEX.json\` in place. The browser receives only selected, bounded model files and their required dependencies.
+- `Code.gs` — Apps Script entry point, original renderer module delivery, and private Drive-backed original-asset gateway.
+- `Index.html` — original Three.js/Miami renderer client and civilian open-city gameplay.
+- `appsscript.json` — V8 manifest with Drive write, Sheets, and external-request scopes.
 
-## Update
-1. Replace the complete contents of Apps Script \`Code.gs\` with this repository's \`Code.gs\`.
-2. Replace the complete contents of HTML file \`Index\` with this repository's \`Index.html\`.
-3. Save the project.
-4. Deploy → Manage deployments → Edit → New version → Deploy.
-5. Open the same web-app URL and allow Drive access if Google asks.
+## Required Drive folder
 
-## Optional backend smoke test
-From the Apps Script editor, run \`testMiamiWorldWindow\`. It checks that the center and neighboring tile files can be read and combined. It does not open the browser renderer.
+Keep the private folder identified by `PS_EXTRACTED_ASSET_FOLDER_ID` and its `PORT_SOLANA_ASSET_INDEX.json` file. The game mirrors missing original source assets into this folder as they are requested. Do not make the folder public.
+
+## Install once
+
+1. Copy the complete `Code.gs` from this folder into the Apps Script `Code.gs` file.
+2. Copy the complete `Index.html` into the Apps Script HTML file named `Index`.
+3. Replace the project's `appsscript.json` with this folder's manifest.
+4. Save.
+5. Run `testOriginalRendererAssetDelivery` once from the Apps Script editor and approve Google permissions. It checks delivery of the original renderer modules and stores them in the private Drive asset folder.
+6. Deploy → Manage deployments → Edit → New version → Deploy. Reload the existing web-app URL.
 
 ## Controls
-- On foot: Z forward, Q left, S backward, D right; arrow keys also work; Shift runs.
-- Vehicle: Z accelerates, S reverses/brakes, Q/D steer, Space handbrake, E enters/exits.
-- E interacts; G opens the garage; J opens the city job board; P/Esc pauses.
-- On touch screens, use the on-screen movement pad and drag the game view to rotate the camera.
 
-## Current scope note
-The build streams original Miami map tiles and uses the validated GLB prop inventory. It does not yet reproduce every subsystem, shader/material, indoor scene or online feature of the original compiled game. Client-side saves persist on the same device/browser.
+- On foot: Z/Q/S/D or arrow keys; Shift to run.
+- In a vehicle: Z/S to accelerate/reverse, Q/D to steer, Space handbrake, H horn, E enter/exit.
+- G garage, J jobs, O properties, C career, M map, P/Esc pause.
+- Touch: directional pad and drag to rotate the camera.
+
+## Notes
+
+Asset bytes are requested through `google.script.run` and mirrored privately in Drive; the browser does not contact GitHub directly. Requests are batched and bounded, and oversized batches are split into smaller requests.
+
+The city uses the original Miami renderer, map, model manifest, civilian character catalogue, and safe ambience/vehicle/footstep assets. The original combat/robbery bootstrap and combat audio are not used.
+
+Static syntax checks are not a deployed browser test. The first web-app load may expose a sandbox, authorization, or asset-path issue that needs correction.
