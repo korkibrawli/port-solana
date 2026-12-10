@@ -298,7 +298,7 @@ function makeFallbackVehicleModel(style,paint){
 }
 function makeVehicleModel(style,paint){
  const keys={compact:"compact",sport:"pico_rs",suv:"suv",van:"van"};
- const key=keys[style]||"compact";
+ const key=originalVehicleSpecs&&originalVehicleSpecs[style]?style:(keys[style]||"compact");
  try{
   const spec=originalVehicleSpecs&&originalVehicleSpecs[key];
   if(!originalVehicleVisualFactory||!spec||spec.police||spec.taxi||spec.ambulance||spec.fire)throw new Error("Original civilian vehicle definition is not available: "+key);
@@ -775,13 +775,23 @@ function updateRoadTrafficCar(car,dt){
  car.heading=heading;car.root.rotation.y=heading;
  updateNativeVehicleVisual(car.root,car.speed,car.steering,dt);
 }
+function getOriginalCivilianVehicleKeys(){
+ if(!originalVehicleSpecs)return["compact","pico_rs","suv","van"];
+ return Object.keys(originalVehicleSpecs).filter(key=>{
+  const spec=originalVehicleSpecs[key];
+  return spec&&!spec.police&&!spec.taxi&&!spec.ambulance&&!spec.fire&&
+   !["police","taxi"].includes(spec.cls);
+ });
+}
 function createTraffic(){
+ const fleet=getOriginalCivilianVehicleKeys();
  for(let i=0;i<14;i++){
   const start=randomRoadPoint(player.position,160+Math.random()*360);
-  const group=makeVehicleModel(["compact","sport","suv","van"][i%4],palette[(i+1)%palette.length]);
+  const modelKey=fleet.length?fleet[(i*7+Math.floor(Math.random()*fleet.length))%fleet.length]:["compact","sport","suv","van"][i%4];
+  const group=makeVehicleModel(modelKey,palette[(i+1)%palette.length]);
   const edge=worldData&&worldData.roadGraph&&worldData.roadGraph.edges[start.edgeId]||null;
   const trafficCar={
-   root:group,edge:edge,dir:Number(start.dir)||1,distance:Number(start.s)||0,
+   root:group,modelKey:modelKey,edge:edge,dir:Number(start.dir)||1,distance:Number(start.s)||0,
    laneOffset:Number(start.laneOffset)||0,speed:4.5+Math.random()*5,heading:start.heading||0,
    target:null
   };
