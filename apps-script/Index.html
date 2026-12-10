@@ -1620,7 +1620,7 @@ async function startGame(){
   const fallbackSun=sunLight;
   const fake=createWorldStub();
   player={position:new THREE.PSVector3(3431.92,.15,-111.82),heading:3.1416,state:{inVehicle:false,vehicle:null,speed:0,speedKmh:0,grounded:true,sprint:false,swimming:false},waterDepth:0};
-  config={scene:scene,world:fake.world,RAPIER:fake.RAPIER,renderer:renderer,camera:camera,player:player,updaters:[],fixedHooks:[],timeU:{value:0},timeOfDay:12,clock:{elapsed:0,dt:0},settings:{quality:"high",dynamicRes:true},perf:{fps:60,frameMs:16.7,drawCalls:0,triangles:0},deathFade:0,capabilities:renderer.capabilities};
+  config={scene:scene,world:fake.world,RAPIER:fake.RAPIER,renderer:renderer,camera:camera,player:player,updaters:[],fixedHooks:[],timeU:{value:0},timeOfDay:12,clock:{elapsed:0,dt:0},settings:{quality:"ultra",dynamicRes:true},perf:{fps:60,frameMs:16.7,drawCalls:0,triangles:0},deathFade:0,capabilities:renderer.capabilities};
   try{
    setProgress(28,"BUILDING ORIGINAL SKY, OCEAN AND LIGHTING…");
    environment=await modules.PSCreateEnvironment(config);config.env=environment;
