@@ -1,56 +1,68 @@
-# PORT SOLANA — Original Miami, Apps Script Edition
+# PORT SOLANA — Original Miami City Edition
 
-Active development branch: `integration/clean-restart`
-Original reference project: https://github.com/silasedel/gta-day
+This is the Google Apps Script-only open-city edition of PORT SOLANA.
 
-## Runtime
+- Original reference project: https://github.com/silasedel/gta-day
+- Active working branch: `integration/clean-restart`
+- Runtime: Google Apps Script HTML Service + the browser's bundled WebGL engine
+- Game files: `apps-script/Code.gs`, `apps-script/Index.html`, `apps-script/appsscript.json`
+- Original asset store: private Google Drive folder `PORT_SOLANA_EXTRACTED_ASSETS`
+- Map attribution: © OpenStreetMap contributors (ODbL), shown in the game
 
-PORT SOLANA launches from one Google Apps Script web-app URL. GitHub is source control and the server-side source for assets; the browser does not load the game from GitHub, a CDN, or another website. The browser uses the original bundled Three.js engine and original Miami city-rendering/data modules. The original full-game bootstrap is not started.
+## Asset coverage
 
-Apps Script serves the page and acts as a private Drive asset gateway. The browser owns rendering, animation, movement, driving, traffic, pedestrians, jobs, and audio playback. Apps Script is not called once per frame.
+The active fork contains the complete original `assets/` tree from the reference repository: 2,235 files, approximately 141 MB. The Apps Script asset bridge mirrors individual files into the private Drive asset folder on demand. It does not send the entire library to the browser in one request.
 
-## Included in this civilian open-city build
+The renderer uses the original Three.js bundle, original Miami city renderer, original map loader, original sky/ocean environment, and original post-processing pipeline. It loads the 22 entries in the original city-model manifest and the original glTF/glb dependencies through the Apps Script asset bridge. The original player model and civilian pedestrian variations are loaded as skinned GLB models; the player and visible residents receive procedural walk/run/idle motion.
 
-- Original Three.js engine, original Miami city renderer, and original Miami map/data loader.
-- Original Miami map tiles, road graph, building geometry, land cover, sidewalks, street details, and district data, streamed around the player by the original city renderer.
-- All 27 original city model files: all 22 manifest entries plus three low-detail variants and two Quaternius plant models. GLTF/GLB buffers and textures are requested through the private Apps Script asset gateway.
-- Catalogue of 120 civilian pedestrian GLB variations across beach, casual, business, nightlife, port, and sport groups. Twelve varied models load initially; further models rotate in eight-file batches as the player explores or spends time in the city. The whole catalogue is never loaded into memory at once.
-- Original ambience, footsteps, vehicle, venue, and civilian voice sound banks. Their compact indexes load at startup; individual audio recordings are fetched on demand. District ambience, surface footsteps, door/retail sounds, horns, and layered engine RPM audio are wired into play.
-- On-foot movement, third-person camera, water/building collision, AZERTY ZQSD, arrow keys, touch movement, and drag-to-look camera control.
-- Drivable garage with compact, sport, SUV, and van vehicle styles, paint choices, engine upgrades, and handling upgrades.
-- Locally simulated traffic and wandering civilian pedestrians.
-- Courier routes, taxi shifts, timed city sprints, photo tours, collectibles, wallet, XP, levels, career statistics, and local save/resume.
-- Storefront shop, outfit colour purchases, photography equipment upgrades, and a property/business ownership menu.
-- Optional player accounts: username/password registration and sign-in, sign-out, and private Google Sheets career save/load. Guest mode and local saves continue to work without an account.
+Safe audio groups used by the city edition:
+- District ambience and weather beds.
+- Vehicle engine, door, horn and driving sounds.
+- Surface-matched footsteps.
+- Venue sounds for shops and purchases.
 
-## Three Apps Script project files
+Combat, weapon, robbery, police/civilian-combat, and voice libraries are not part of this city edition. The compiled source game's full gameplay bootstrap is deliberately not started.
 
-1. `apps-script/Code.gs` — page entry point, private Drive asset gateway, original renderer-module delivery, civilian model catalogue, and account/cloud-save endpoints.
-2. `apps-script/Index.html` — original-renderer game page, asset client, movement, vehicles, city activities, garage, shops, audio, HUD, local saves, and account UI.
-3. `apps-script/appsscript.json` — V8 manifest and Drive, Sheets, and external-request permissions.
+## Current open-city systems
 
-The asset gateway uses the private folder configured by `PS_EXTRACTED_ASSET_FOLDER_ID`. Missing files are mirrored lazily from the fork's source assets into that Drive folder. Keep the extracted folder and `PORT_SOLANA_ASSET_INDEX.json` in place. Player accounts create their private spreadsheet database automatically when the first account is registered.
+- Original Miami street, building, land-cover, sidewalk and prop data with the source renderer's streaming.
+- Original sky, sun/moon and ocean environment, plus cinematic post-processing and soft shadows.
+- Original city model catalogue, native street-prop/vegetation instancing and GLB texture dependencies.
+- Original player and civilian character models, skeleton-aware cloning and procedural idle/walk/run animation.
+- Ambient traffic following the original road graph, lane offsets and connected road junctions.
+- On-foot ZQSD/AZERTY, WASD and arrow-key movement, running, third-person camera and building/water checks.
+- Four garage vehicle classes, paint, engine and handling upgrades, horns and vehicle-specific engine audio.
+- Player-centred local minimap with road lines, building footprints, storefronts, collectibles and active destinations.
+- Courier, taxi, city sprint and photo-tour activities with route markers, career XP and rewards.
+- Collectibles, local shops, outfit colours, photo equipment and property purchases.
+- District ambience, surface-dependent footsteps, day/night cycle and a toggleable rain particle/weather effect.
+- Local career saves, optional account sign-in and cloud career save endpoints.
+- Responsive HUD and touch movement controls.
 
-## One-time installation
+## Install / update in Apps Script
 
-1. Replace the entire Apps Script `Code.gs` with `apps-script/Code.gs` from this branch.
-2. Replace the entire contents of the Apps Script HTML file named `Index` with `apps-script/Index.html`.
-3. In Project Settings, show `appsscript.json` and replace it with `apps-script/appsscript.json`.
-4. Save the project.
-5. From the Apps Script editor, run `testOriginalRendererAssetDelivery` once and approve the Google Drive and external-request permissions. This mirrors the original renderer modules into the private Drive asset folder.
-6. Deploy → Manage deployments → Edit → New version → Deploy. Reload the same web-app URL.
+1. Open the Apps Script project attached to the PORT SOLANA web app.
+2. Replace the full contents of the `Code.gs` editor file with [`apps-script/Code.gs`](apps-script/Code.gs).
+3. Replace the full contents of the HTML file named `Index` with [`apps-script/Index.html`](apps-script/Index.html).
+4. Open `appsscript.json` and use the manifest in [`apps-script/appsscript.json`](apps-script/appsscript.json). The Drive and external-request scopes are required for private asset mirroring.
+5. Save all three files.
+6. In Apps Script, run `testOriginalRendererAssetDelivery` once and approve the Drive / external-request permissions if Google asks.
+7. Then choose **Deploy → Manage deployments → Edit → New version → Deploy** and reopen the same web-app URL.
+
+The asset bridge expects the configured private Drive folder ID in `PS_EXTRACTED_ASSET_FOLDER_ID`. Keep that folder private and do not delete its `PORT_SOLANA_ASSET_INDEX.json`.
 
 ## Controls
 
-- On foot: Z forward, Q left, S backward, D right; arrow keys also work. Hold Shift to run.
-- Driving: Z accelerates, S reverses/brakes, Q/D steer, Space handbrake, H horn, E enters/exits.
-- E interacts with nearby storefronts and active route checkpoints. G opens garage, J opens jobs, O opens properties, C opens career, M opens map, P/Esc pauses.
-- Touch screens: use the on-screen directional pad and drag the world view to rotate the camera.
+- On foot: `Z` forward, `Q` left, `S` back, `D` right; arrow keys also work; hold `Shift` to run.
+- Vehicle: `E` enter/exit, `Z` accelerate, `S` reverse/brake, `Q/D` steer, `Space` handbrake, `H` horn.
+- `E` interacts with nearby vehicles, route markers and storefronts.
+- `G` garage, `J` city jobs, `O` properties, `C` career, `M` map, `R` weather, `P/Esc` pause.
+- On touch screens, use the on-screen movement pad and drag the game view to rotate the camera.
 
-## Scope and validation
+## Validation notes
 
-The source files pass static JavaScript syntax checks. That is not the same as opening the game inside the user's Apps Script deployment. The original renderer, Drive permissions, HTML Service sandbox, WebGL, audio playback, and asset paths still require a real browser check after deployment.
+The current JavaScript files pass static syntax checks, and the full source asset tree was compared against the original repository with no missing asset paths. The city model manifest and safe audio catalogue keys were also checked against the original source.
 
-This is an original-renderer civilian open-city port, not a claim that every feature of the original compiled application has been reproduced. Full multiplayer, server-validated competitive leaderboards, complete indoor/property interiors, every original pedestrian loaded simultaneously, and all original gameplay systems are not included. The original combat/robbery bootstrap and combat audio are deliberately not started.
+A static check is not a substitute for opening the newly deployed Apps Script web app in a real browser. Rendering, memory use and Apps Script quota behaviour still need to be confirmed on the target device. This branch is a substantial playable city edition, not a claim that every subsystem of the original game has been ported. Rapier-backed vehicle physics, every original interior and online multiplayer are not currently included.
 
-Attribution for OpenStreetMap-derived map data is displayed in-game. See `CREDITS.md` for source and asset credit notes.
+No GitHub Pages, external CDN or third-party runtime host is used.
