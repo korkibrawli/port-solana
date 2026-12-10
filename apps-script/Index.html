@@ -417,8 +417,8 @@ function buildScene(data,modelAssets){
     var type=String(prop.type||"").toLowerCase(),x=Number(prop.x)-x0,z=Number(prop.z)-z0;
     var palmModel=modelAssets&&modelAssets.palm;
     if(type==="palm"&&modelAssets&&modelAssets.palmShort)palmModel=modelAssets.palmShort;
-    else if(type==="tree"&&treeAssetCounter%8===5&&modelAssets&&modelAssets.palmBend)palmModel=modelAssets.palmBend;
-    else if(type==="tree"&&treeAssetCounter%8===7&&modelAssets&&modelAssets.palmTall)palmModel=modelAssets.palmTall;
+    else if(type==="tree"&&treeAssetCounter%8===1&&modelAssets&&modelAssets.palmBend)palmModel=modelAssets.palmBend;
+    else if(type==="tree"&&treeAssetCounter%8===5&&modelAssets&&modelAssets.palmTall)palmModel=modelAssets.palmTall;
     var selectedPalm=type==="palm"||(type==="tree"&&modelAssets&&palmModel&&treeAssetCounter%4===1);
     if(selectedPalm&&modelAssets&&palmModel){
       addGlbModel(P,N,C,palmModel,x,z,5.8,(treeAssetCounter*1.37)%6.283);
@@ -449,7 +449,10 @@ function buildScene(data,modelAssets){
     }
     if(type==="tree"&&modelAssets){
       var shrubAngle=treeAssetCounter*2.399963229728653;
-      var shrubModel=treeAssetCounter%5===2&&modelAssets.bushFlowers?modelAssets.bushFlowers:modelAssets.bush;
+      var shrubModel=modelAssets.bush;
+      if(treeAssetCounter%6===2&&modelAssets.bushFlowers)shrubModel=modelAssets.bushFlowers;
+      else if(treeAssetCounter%6===4&&modelAssets.bushDetailed)shrubModel=modelAssets.bushDetailed;
+      else if(treeAssetCounter%6===0&&modelAssets.quaterniusBush)shrubModel=modelAssets.quaterniusBush;
       if(shrubModel&&(treeAssetCounter%2===0)){
         addGlbModel(P,N,C,shrubModel,x+Math.cos(shrubAngle)*1.4,z+Math.sin(shrubAngle)*1.4,1.55,shrubAngle+.6);
         if(shrubModel===modelAssets.bushFlowers)originalModelPlacements.flowers++;else originalModelPlacements.bushes++;
@@ -457,8 +460,9 @@ function buildScene(data,modelAssets){
     }
     if(type==="waste"&&modelAssets&&modelAssets.dumpster){
       addGlbModel(P,N,C,modelAssets.dumpster,x,z,1.55,0);originalModelPlacements.waste++;
-    }else if(type==="stop"&&modelAssets&&modelAssets.parasolA){
-      addGlbModel(P,N,C,modelAssets.parasolA,x,z,2.8,(treeAssetCounter%3)*.9);originalModelPlacements.streetFurniture++;
+    }else if(type==="stop"&&modelAssets&&(modelAssets.parasolA||modelAssets.parasolB)){
+      var shelterModel=treeAssetCounter%2===0&&modelAssets.parasolB?modelAssets.parasolB:modelAssets.parasolA;
+      addGlbModel(P,N,C,shelterModel,x,z,2.8,(treeAssetCounter%3)*.9);originalModelPlacements.streetFurniture++;
     }else if((type==="art"||type==="fountain")&&modelAssets&&modelAssets.planter){
       addGlbModel(P,N,C,modelAssets.planter,x,z,1.35,treeAssetCounter*.31);originalModelPlacements.streetFurniture++;
     }else if(type==="bus"){
