@@ -80,6 +80,7 @@ body{font-family:Inter,Arial,sans-serif}
 #statusBar{position:absolute;left:50%;top:18px;transform:translateX(-50%);background:#07151ce0;border:1px solid #c5e7d844;border-radius:20px;padding:7px 12px;color:#bed2cb;font-size:9px;letter-spacing:.12em;white-space:nowrap}
 #statusBar b{color:#9cefd0}
 #credits{position:fixed;left:22px;top:64px;z-index:9;color:#e4f2eb99;font-size:8px;letter-spacing:.08em;pointer-events:none}
+.menu-card input{font:inherit;font-size:12px}.menu-card input:focus{outline:2px solid #8ce8c9;outline-offset:1px}
 @media(max-width:760px){
  #miniWrap{top:68px;right:12px;width:125px;height:104px}
  .brand{left:12px;top:12px}.brand-name{font-size:11px}.brand-sub{font-size:7px}
@@ -119,6 +120,7 @@ body{font-family:Inter,Arial,sans-serif}
   <button class="hud-btn" id="garageButton">GARAGE</button>
   <button class="hud-btn" id="propertiesButton">PROPERTIES</button>
   <button class="hud-btn" id="careerButton">CAREER</button>
+  <button class="hud-btn" id="accountButton">ACCOUNT</button>
   <button class="hud-btn primary" id="saveButton">SAVE</button>
  </div>
  <div id="touchPad"><button data-key="z">▲</button><button data-key="q">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div>
@@ -136,6 +138,7 @@ body{font-family:Inter,Arial,sans-serif}
 const $=id=>document.getElementById(id);
 const canvas=$("game"),mini=$("mini"),miniCtx=mini.getContext("2d");
 const SAVE_KEY="PORT_SOLANA_ORIGINAL_CITY_SAVE_V1";
+const ACCOUNT_KEY="PORT_SOLANA_ACCOUNT_SESSION_V1";
 const keys=Object.create(null),assetPromises=new Map(),assetUrls=new Map(),blobUrls=[];
 let THREE=null,renderer=null,scene=null,camera=null,world=null,city=null,worldData=null,config=null,loader=null;
 let player=null,playerModel=null,vehicle=null,vehicleMesh=null,traffic=[],pedestrians=[],pedestrianModels=[],pedestrianCatalog=[],pedestrianCursor=0;
@@ -143,6 +146,7 @@ let propModels=[],collectibles=[],jobTargets=[],jobMarkers=[],properties=[],owne
 let cash=500,xp=0,level=1,stats={deliveries:0,taxiFares:0,races:0,tokens:0,photos:0};
 let garage={owned:["compact"],selected:"compact",paint:"#087d78",engine:0,handling:0};
 let playerStyle={outfit:"#2e8b85",photoLens:0};
+let accountToken=localStorage.getItem(ACCOUNT_KEY)||"",accountProfile=null,accountBusy=false;
 let mission={kind:"",active:false,index:0,startedAt:0,duration:0,targets:[]};
 let cameraYaw=.55,cameraPitch=.42,cameraDistance=15,drag=null,lastFrame=0,runTime=0,worldReady=false,paused=false,streamCheck=0,lastSave=0,lastStep=0,toastTimer=null,audioUnlocked=false,worldDay=12;
 let activeHouse=null,ambientStarted=false,loadedPropCount=0,loadedPedCount=0,loadMessages=[],pedestrianBatchBusy=false,lastPedestrianBatchPosition=null,buildingBuckets=new Map();
@@ -339,6 +343,72 @@ function setVehiclePaint(color){
  garage.paint=color;
  if(vehicleMesh&&vehicleMesh.userData.bodyMaterial)vehicleMesh.userData.bodyMaterial.color.set(color);
  saveGame(true);
+}
+function setAccountSession(result){
+ accountToken=String(result&&result.sessionToken||"");
+ accountProfile=result&&result.profile||null;
+ if(accountToken)localStorage.setItem(ACCOUNT_KEY,accountToken);else localStorage.removeItem(ACCOUNT_KEY);
+}
+async function validateAccountSession(){
+ if(!accountToken)return false;
+ try{const result=await callApi("apiAccountProfile",{sessionToken:accountToken});accountProfile=result.profile||null;return !!accountProfile;}
+ catch(error){setAccountSession(null);return false;}
+}
+async function submitAccount(mode){
+ if(accountBusy)return;
+ const username=String($("accountUsername").value||"").trim(),password=String($("accountPassword").value||"");
+ if(!username||!password){notify("ENTER A USERNAME AND PASSWORD");return;}
+ accountBusy=true;
+ try{
+  const endpoint=mode==="register"?"apiAccountRegister":"apiAccountLogin";
+  const result=await callApi(endpoint,{username:username,password:password});
+  setAccountSession(result);openMenu("account");
+  notify(mode==="register"?"PORT SOLANA ACCOUNT CREATED":"SIGNED IN AS "+(accountProfile&&accountProfile.username||username));
+ }catch(error){notify(error&&error.message?error.message:"Account request failed.");}
+ finally{accountBusy=false;}
+}
+async function logoutAccount(){
+ if(!accountToken)return;
+ const token=accountToken;setAccountSession(null);
+ try{await callApi("apiAccountLogout",{sessionToken:token});}catch(error){}
+ openMenu("account");notify("SIGNED OUT · LOCAL SAVE IS STILL AVAILABLE");
+}
+function applyCloudCareer(snapshot){
+ if(!snapshot||snapshot.version!==2)throw new Error("The cloud career version is not supported.");
+ if(snapshot.position){
+  player.position.set(Number(snapshot.position.x)||player.position.x,Number(snapshot.position.y)||player.position.y,Number(snapshot.position.z)||player.position.z);
+  player.heading=Number(snapshot.heading)||0;
+ }
+ restoreCareer(snapshot);
+ if(playerModel){playerModel.position.copy(player.position);playerModel.rotation.y=player.heading;playerModel.visible=!vehicle.active;}
+ if(vehicleMesh){
+  scene.remove(vehicleMesh);vehicleMesh=makeVehicleModel(garage.selected,garage.paint);
+  vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;scene.add(vehicleMesh);
+ }
+ removeJobMarkers();
+ if(mission.active)mission.targets.forEach((point,index)=>jobMarkers.push(add3DMarker(point,mission.kind==="race"?0xffad60:mission.kind==="sightseeing"?0xffd36a:0x40e5cd,String(index+1))));
+ syncActivePosition();updateCamera(1);updateHud();saveGame(true);
+}
+async function cloudSaveCareer(silent){
+ if(!accountToken){if(!silent)notify("SIGN IN TO USE CLOUD SAVES");return false;}
+ saveGame(true);
+ let snapshot;try{snapshot=JSON.parse(localStorage.getItem(SAVE_KEY)||"null");}catch(error){snapshot=null;}
+ if(!snapshot){if(!silent)notify("NO LOCAL CAREER SAVE WAS FOUND");return false;}
+ try{
+  const result=await callApi("apiAccountSaveCareer",{sessionToken:accountToken,snapshot:snapshot});
+  if(!silent)notify("CLOUD CAREER SAVED · REVISION "+result.revision);
+  return true;
+ }catch(error){if(!silent)notify(error&&error.message?error.message:"Cloud save failed.");return false;}
+}
+async function cloudLoadCareer(){
+ if(!accountToken){notify("SIGN IN TO LOAD A CLOUD CAREER");return;}
+ try{
+  const result=await callApi("apiAccountLoadCareer",{sessionToken:accountToken});
+  if(!result.found||!result.snapshot){notify("NO CLOUD CAREER SAVE YET");return;}
+  applyCloudCareer(result.snapshot);
+  notify("CLOUD CAREER RESTORED · "+new Date(result.updatedAt).toLocaleString());
+  closeMenu();
+ }catch(error){notify(error&&error.message?error.message:"Cloud load failed.");}
 }
 function applyPlayerOutfit(color){
  playerStyle.outfit=color;
@@ -817,6 +887,27 @@ function openMenu(kind){
    list.map(x=>'<div class="menu-item"><div><strong>'+x[1]+'</strong><small>'+x[3]+'</small></div><button class="menu-button" data-property="'+x[0]+'" data-price="'+x[2]+'">'+(ownedProperties.includes(x[0])?"OWNED":x[2]+' credits')+'</button></div>').join("")+
    '</div><p class="menu-note">Wallet: '+cash.toLocaleString()+' credits</p>';
   content.querySelectorAll("[data-property]").forEach(btn=>btn.addEventListener("click",()=>purchaseProperty(btn.dataset.property,Number(btn.dataset.price))));
+ }else if(kind==="account"){
+  title.textContent="PLAYER ACCOUNT";
+  if(accountToken&&accountProfile){
+   content.innerHTML='<p class="menu-intro">Signed in as <strong>'+accountProfile.username+'</strong>. Cloud career saves are private to this account. Guest/local saves remain on this device too.</p>'+
+    '<div class="menu-grid"><button class="menu-option" data-cloud-save><strong>SAVE TO CLOUD</strong><span>Upload your latest career to your private account save.</span></button>'+
+    '<button class="menu-option" data-cloud-load><strong>LOAD FROM CLOUD</strong><span>Restore the latest career saved to this account.</span></button></div>'+
+    '<p class="menu-note">Account created '+new Date(accountProfile.createdAt).toLocaleDateString()+'</p>'+
+    '<button class="menu-button secondary" data-account-logout>SIGN OUT</button>';
+   content.querySelector("[data-cloud-save]").addEventListener("click",()=>cloudSaveCareer(false));
+   content.querySelector("[data-cloud-load]").addEventListener("click",cloudLoadCareer);
+   content.querySelector("[data-account-logout]").addEventListener("click",logoutAccount);
+  }else{
+   content.innerHTML='<p class="menu-intro">Play as a guest or sign in to keep a private career save in Google Sheets. Only a username and password are requested; no email address or phone number.</p>'+
+    '<div class="menu-section">USERNAME</div><input id="accountUsername" autocomplete="username" maxlength="18" placeholder="3–18 letters, numbers or underscores" style="width:100%;padding:12px;border-radius:8px;border:1px solid #49636b;background:#0c1a21;color:#fff;margin:0 0 12px">'+
+    '<div class="menu-section">PASSWORD</div><input id="accountPassword" type="password" autocomplete="current-password" maxlength="64" placeholder="At least 10 characters" style="width:100%;padding:12px;border-radius:8px;border:1px solid #49636b;background:#0c1a21;color:#fff;margin:0 0 14px">'+
+    '<div class="menu-row"><button class="menu-button" data-signin>SIGN IN</button><button class="menu-button secondary" data-register>CREATE ACCOUNT</button></div>'+
+    '<p class="menu-note">Guest play and local saves are available without an account.</p>';
+   content.querySelector("[data-signin]").addEventListener("click",()=>submitAccount("login"));
+   content.querySelector("[data-register]").addEventListener("click",()=>submitAccount("register"));
+   content.querySelector("#accountPassword").addEventListener("keydown",event=>{if(event.key==="Enter")submitAccount("login");});
+  }
  }else if(kind==="career"){
   title.textContent="CAREER RECORD";
   content.innerHTML='<div class="menu-grid">'+
@@ -1013,6 +1104,7 @@ async function startGame(){
   createTraffic();createWorldCollectibles();
   await setupAudio();
   worldReady=true;resizeRenderer();updateHud();updateMinimap();
+  if(accountToken)validateAccountSession().then(valid=>{if(!valid)notify("ACCOUNT SESSION EXPIRED · LOCAL CAREER IS SAFE");});
   $("loading").style.opacity="0";setTimeout(()=>$("loading").remove(),650);
   setStatus("ORIGINAL MIAMI READY","CITY STREAMING");
   notify("WELCOME TO MIAMI · EXPLORE THE ORIGINAL CITY");
@@ -1072,7 +1164,8 @@ function initActions(){
  $("propertiesButton").addEventListener("click",()=>openMenu("properties"));
  $("careerButton").addEventListener("click",()=>openMenu("career"));
  $("mapButton").addEventListener("click",()=>openMenu("map"));
- $("saveButton").addEventListener("click",()=>saveGame(false));
+ $("saveButton").addEventListener("click",()=>{saveGame(false);if(accountToken)cloudSaveCareer(true);});
+ $("accountButton").addEventListener("click",()=>openMenu("account"));
 }
 initActions();
 startGame();
