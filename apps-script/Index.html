@@ -411,7 +411,7 @@ function changeVehicleModel(){
  if(vehicleMesh)scene.remove(vehicleMesh);
  vehicleMesh=makeVehicleModel(garage.selected,garage.paint);
  vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;scene.add(vehicleMesh);
- vehicle.style=garage.selected;
+ vehicle.style=garage.selected;setEngineSound(garage.selected).catch(error=>console.warn("[PORT SOLANA engine]",error));
 }
 async function loadAvatar(){
  try{
@@ -620,15 +620,49 @@ function updateTime(dt){
  }
  $("dayHud").textContent=(night?"NIGHT":"DAY")+" · "+String(Math.floor(worldDay)).padStart(2,"0")+":"+String(Math.floor((worldDay%1)*60)).padStart(2,"0");
 }
-let sunLight=null,ambientSound=null,engineIdle=null,engineMove=null;
+let sunLight=null,ambientSound=null,engineIdle=null,engineMove=null,currentAmbiencePath="",engineSoundKind="",ambienceBusy=false,lastAmbienceCheck=0;
+function chooseAmbientPath(){
+ let district="";
+ try{
+  const value=worldData&&worldData.districtAt?worldData.districtAt(player.position.x,player.position.z):"";
+  district=Array.isArray(value)?value.join(" "):value&&typeof value==="object"?Object.values(value).join(" "):String(value||"");
+ }catch(error){}
+ district=district.toLowerCase();
+ if(worldDay<5.5||worldDay>20.5)return"audio/ambience/bed_night_crickets_01.ogg";
+ if(/beach|coast|shore|ocean/.test(district))return"audio/ambience/bed_beach_01.ogg";
+ if(/port|harbor|marina/.test(district))return"audio/ambience/bed_port_01.ogg";
+ if(/park|garden|green/.test(district))return"audio/ambience/bed_park_day_01.ogg";
+ if(/residential|suburb|neighborhood/.test(district))return"audio/ambience/bed_residential_01.ogg";
+ return"audio/ambience/bed_downtown_01.ogg";
+}
+async function setEngineSound(style){
+ const type=style==="sport"||style==="suv"?"v8":style==="van"?"diesel":"i4";
+ if(type===engineSoundKind&&engineIdle&&engineMove)return;
+ const idle=await createAudio("audio/vehicles/"+type+"_idle.ogg",true,.38);
+ const moving=await createAudio("audio/vehicles/"+type+"_mid.ogg",true,.28);
+ engineIdle=idle;engineMove=moving;engineSoundKind=type;
+ $("engineIdleAudio").src=idle.src;$("engineIdleAudio").volume=0;
+ $("engineMoveAudio").src=moving.src;$("engineMoveAudio").volume=0;
+ if(audioUnlocked&&vehicle.active){$("engineIdleAudio").play().catch(()=>{});$("engineMoveAudio").play().catch(()=>{});}
+}
+async function refreshAmbientSound(){
+ const nextPath=chooseAmbientPath();
+ if(!nextPath||nextPath===currentAmbiencePath||ambienceBusy)return;
+ ambienceBusy=true;
+ try{
+  const next=await createAudio(nextPath,true,.23);
+  ambientSound=next;currentAmbiencePath=nextPath;
+  const element=$("ambientAudio");element.src=next.src;element.load();
+  if(audioUnlocked)element.play().catch(()=>{});
+ }catch(error){console.warn("[PORT SOLANA ambience]",error);}
+ finally{ambienceBusy=false;}
+}
 async function setupAudio(){
  try{
-  ambientSound=await createAudio("audio/ambience/bed_downtown_01.ogg",true,.23);
-  engineIdle=await createAudio("audio/vehicles/i4_idle.ogg",true,.38);
-  engineMove=await createAudio("audio/vehicles/i4_mid.ogg",true,.28);
+  currentAmbiencePath=chooseAmbientPath();
+  ambientSound=await createAudio(currentAmbiencePath,true,.23);
   $("ambientAudio").src=ambientSound.src;$("ambientAudio").volume=.45;
-  $("engineIdleAudio").src=engineIdle.src;$("engineIdleAudio").volume=.0;
-  $("engineMoveAudio").src=engineMove.src;$("engineMoveAudio").volume=.0;
+  await setEngineSound(garage.selected);
   if(audioUnlocked)$("ambientAudio").play().catch(()=>{});
  }catch(error){console.warn("[PORT SOLANA audio]",error);}
 }
@@ -648,22 +682,28 @@ function playOneShot(path,volume){
  }).catch(error=>console.warn("[PORT SOLANA sound]",error));
 }
 function updateAudio(){
- if(!$("engineIdleAudio").src)return;
- const driving=vehicle.active;
- $("engineIdleAudio").volume=driving?Math.max(.04,.22-Math.abs(vehicle.speed)*.004):0;
- $("engineMoveAudio").volume=driving?Math.min(.42,Math.abs(vehicle.speed)/40):0;
- $("engineIdleAudio").play().catch(()=>{});$("engineMoveAudio").play().catch(()=>{});
+ const idle=$("engineIdleAudio"),moving=$("engineMoveAudio");
+ if(!idle.src||!audioUnlocked)return;
+ if(vehicle.active){
+  idle.volume=Math.max(.04,.22-Math.abs(vehicle.speed)*.004);
+  moving.volume=Math.min(.42,Math.abs(vehicle.speed)/40);
+  if(idle.paused)idle.play().catch(()=>{});
+  if(moving.paused)moving.play().catch(()=>{});
+ }else{
+  idle.pause();moving.pause();idle.volume=0;moving.volume=0;
+ }
 }
 function interact(){
  if(vehicle.active){
   vehicle.active=false;player.position.copy(vehicle.position);player.heading=vehicle.heading;cameraDistance=15;
   if(playerModel)playerModel.visible=true;
+  playOneShot("audio/vehicles/door_close_01.ogg",.3);
   notify("EXITED VEHICLE");updateHud();return;
  }
  if(vehicle.position.distanceTo(player.position)<7){
   vehicle.active=true;vehicle.speed=0;
   if(playerModel)playerModel.visible=false;
-  cameraDistance=19;playOneShot("audio/vehicles/car_start_01.ogg",.55);
+  cameraDistance=19;playOneShot("audio/vehicles/door_open_01.ogg",.3);playOneShot("audio/vehicles/car_start_01.ogg",.55);
   notify("VEHICLE READY · Z ACCELERATE · Q/D STEER");updateHud();return;
  }
  if(mission.active&&mission.targets[mission.index]&&player.position.distanceTo(mission.targets[mission.index])<12){
@@ -824,6 +864,7 @@ function onKeyDown(event){
  if(key==="o"&&!event.repeat)openMenu("properties");
  if(key==="m"&&!event.repeat)openMenu("map");
  if(key==="c"&&!event.repeat)openMenu("career");
+ if(key==="h"&&!event.repeat&&vehicle.active){const horn=garage.selected==="van"?"horn_truck_01.ogg":garage.selected==="suv"?"horn_suv_01.ogg":garage.selected==="compact"?"horn_compact_01.ogg":"horn_sedan_01.ogg";playOneShot("audio/vehicles/"+horn,.45);}
  if((key==="escape"||key==="p")&&!event.repeat){if($("menu").classList.contains("show"))closeMenu();else{paused=!paused;$("pause").classList.toggle("show",paused);}}
 }
 function onKeyUp(event){keys[String(event.key||"").toLowerCase()]=false;}
@@ -871,6 +912,7 @@ function renderFrame(now){
  if(playerModel){playerModel.visible=!vehicle.active;playerModel.position.copy(player.position);playerModel.rotation.y=player.heading;}
  renderer.render(scene,camera);updateAudio();
  if(now-streamCheck>250){updateMinimap();streamCheck=now;}
+ if(now-lastAmbienceCheck>15000){refreshAmbientSound();lastAmbienceCheck=now;}
  if(now-lastSave>10000){saveGame(true);lastSave=now;}
  updateHud();
 }
