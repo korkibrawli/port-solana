@@ -171,7 +171,7 @@ function fetchAsset(path){
 }
 async function flushAssetRequests(){
  assetFlushScheduled=false;
- const batch=pendingAssetRequests.splice(0,12);if(!batch.length)return;
+ const batch=pendingAssetRequests.splice(0,3);if(!batch.length)return;
  try{
   const result=await callApi("apiGetOriginalAssetBatch",batch.map(x=>x.path));
   const found=new Map((result.assets||[]).map(asset=>[asset.path,asset]));
@@ -586,6 +586,7 @@ async function setupAudio(){
   $("ambientAudio").src=ambientSound.src;$("ambientAudio").volume=.45;
   $("engineIdleAudio").src=engineIdle.src;$("engineIdleAudio").volume=.0;
   $("engineMoveAudio").src=engineMove.src;$("engineMoveAudio").volume=.0;
+  if(audioUnlocked)$("ambientAudio").play().catch(()=>{});
  }catch(error){console.warn("[PORT SOLANA audio]",error);}
 }
 async function createAudio(path,loop,volume){
@@ -630,9 +631,15 @@ function updateMinimap(){
   function dot(p,color,size){const x=(p.x-x0)/spanX*w,y=(p.z-z0)/spanZ*h;ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,size,0,Math.PI*2);ctx.fill();}
   if(worldData.roads&&Array.isArray(worldData.roads)){
    ctx.strokeStyle="#b3b2a1";ctx.lineWidth=1;
-   worldData.roads.slice(0,1200).forEach(r=>{
-    if(!r.pts||r.pts.length<2)return;ctx.beginPath();
-    for(let i=0;i<r.pts.length;i++){const p=r.pts[i];const x=(p.x-x0)/spanX*w,y=(p.z-z0)/spanZ*h;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.stroke();
+   worldData.roads.slice(0,2400).forEach(r=>{
+    ctx.beginPath();
+    if(Number.isFinite(r.x1)&&Number.isFinite(r.z1)&&Number.isFinite(r.x2)&&Number.isFinite(r.z2)){
+     ctx.moveTo((r.x1-x0)/spanX*w,(r.z1-z0)/spanZ*h);
+     ctx.lineTo((r.x2-x0)/spanX*w,(r.z2-z0)/spanZ*h);
+    }else if(Array.isArray(r.pts)&&r.pts.length>=2){
+     for(let i=0;i<r.pts.length;i++){const p=r.pts[i];const x=(p.x-x0)/spanX*w,y=(p.z-z0)/spanZ*h;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+    }else return;
+    ctx.stroke();
    });
   }
   if(mission.active&&mission.targets[mission.index])dot(mission.targets[mission.index],"#35ead0",4);
@@ -765,7 +772,7 @@ async function loadOriginalRuntime(){
  let mainSource=src.main.replace(bootstrap,"");
  mainSource=mainSource.replace('import("./city-Cwog6g1X.js")','import(window.__PS_MODULE_URLS.city)');
  mainSource=mainSource.replace(/import\.meta\.url/g,"document.baseURI");
- mainSource+='\nexport{Du as PSWebGLRenderer,Z0 as PSScene,ee as PSPerspectiveCamera,Dn as PSDirectionalLight,Tu as PSAmbientLight,P0 as PSFog,fI as PSColor,q as PSVector3,oC as PSGroup,ag as PSMesh,sg as PSBoxGeometry,Pg as PSSphereGeometry,YI as PSCylinderGeometry,iC as PSPlaneGeometry,jI as PSMeshStandardMaterial,cQ as PSCapsuleGeometry,xC as PSTorusGeometry};\n';
+ mainSource+='\nexport{Du as PSWebGLRenderer,Z0 as PSScene,ee as PSPerspectiveCamera,Dn as PSDirectionalLight,Tu as PSAmbientLight,P0 as PSFog,fI as PSColor,q as PSVector3,oC as PSGroup,ag as PSMesh,sg as PSBoxGeometry,Pg as PSSphereGeometry,YI as PSCylinderGeometry,iC as PSPlaneGeometry,jI as PSMeshStandardMaterial,cQ as PSCapsuleGeometry,xC as PSTorusGeometry,vL as PSDRACOLoader};\n';
  const mainUrl=URL.createObjectURL(new Blob([mainSource],{type:"text/javascript"}));blobUrls.push(mainUrl);
  let dataSource=src.data.replace('from"./index-D9wqGt8m.js"','from"'+mainUrl+'"').replace(/import\.meta\.url/g,"document.baseURI");
  let devSource=src.devProvider.replace(/import\.meta\.url/g,"document.baseURI");
@@ -781,12 +788,13 @@ async function loadOriginalRuntime(){
  citySource=citySource.replace('import("./devProvider-BNdltIcC.js")','import(window.__PS_MODULE_URLS.devProvider)');
  citySource=citySource.replace('import("./elevated-DSxnYlI1.js")','import(window.__PS_MODULE_URLS.elevated)');
  citySource=citySource.replace('new URLSearchParams(location.search).get("plants")==="q"',"true");
- citySource=citySource.replace('const xt=new Ar,bt=async','window.__PS_GLTFLoaderFactory=()=>new Ar;const xt=new Ar,bt=async');
+ citySource=citySource.replace('const xt=new Ar,bt=async','window.__PS_GLTFLoaderFactory=()=>{const l=new Ar;if(window.__PS_DRACO_CLASS){const d=new window.__PS_DRACO_CLASS;d.setDecoderPath("/assets/humans/draco/");l.setDRACOLoader(d);}return l;};const xt=new Ar;if(window.__PS_DRACO_CLASS){const d=new window.__PS_DRACO_CLASS;d.setDecoderPath("/assets/humans/draco/");xt.setDRACOLoader(d);}const bt=async');
  citySource=citySource.replace(/import\.meta\.url/g,"document.baseURI");
  const cityUrl=URL.createObjectURL(new Blob([citySource],{type:"text/javascript"}));blobUrls.push(cityUrl);window.__PS_MODULE_URLS.city=cityUrl;
  const originalStyle=document.createElement("style");originalStyle.id="originalCityStyle";originalStyle.textContent=src.css;document.head.appendChild(originalStyle);
  setProgress(24,"STARTING SAFE ORIGINAL CITY RENDERER…");
  const core=await import(mainUrl);
+ window.__PS_DRACO_CLASS=core.PSDRACOLoader;
  THREE={
   PSWebGLRenderer:core.PSWebGLRenderer,PSScene:core.PSScene,PSPerspectiveCamera:core.PSPerspectiveCamera,
   PSDirectionalLight:core.PSDirectionalLight,PSAmbientLight:core.PSAmbientLight,PSFog:core.PSFog,
