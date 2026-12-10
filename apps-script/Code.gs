@@ -2,7 +2,7 @@
  * PORT SOLANA — Apps Script-only web-app entry point and original asset probe.
  * The browser owns all real-time rendering and animation.
  */
-const PS_APP = Object.freeze({ NAME: "PORT SOLANA", VERSION: "0.8.0-streamed-city" });
+const PS_APP = Object.freeze({ NAME: "PORT SOLANA", VERSION: "1.0.0-original-city-renderer" });
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile("Index")
@@ -12,6 +12,190 @@ function doGet() {
 
 function apiPing() {
   return { ok: true, app: PS_APP.NAME, version: PS_APP.VERSION, serverTime: new Date().toISOString() };
+}
+
+
+/**
+ * Original asset bridge.
+ *
+ * Browser code only calls this Apps Script endpoint. If an asset is not yet
+ * present in the private Drive library, it is copied from the fork's source
+ * repository into Drive once. Subsequent requests are served from Drive.
+ */
+const PS_ORIGINAL_SOURCE = Object.freeze({
+  repo: "korkibrawli/port-solana",
+  branch: "integration/clean-restart",
+  maxAssetBytes: 8 * 1024 * 1024
+});
+
+function psNormalizeAssetPath_(input) {
+  let path = String(input || "").split("?")[0].split("#")[0].trim();
+  try { path = decodeURIComponent(path); } catch (_) {}
+  path = path.replace(/^\/+/, "");
+  if (path.indexOf("assets/") === 0) path = path.slice(7);
+  if (!path || path.length > 300 ||
+      !/^[A-Za-z0-9_.\/-]+$/.test(path) ||
+      path.split("/").some(function(part) { return !part || part === "." || part === ".."; })) {
+    throw new Error("Invalid original asset path.");
+  }
+  const allowed = /^(city|env|miami|humans|audio|characters)\//.test(path) ||
+    /^(index-D9wqGt8m\.js|city-Cwog6g1X\.js|data-BShRbP5B\.js|devProvider-BNdltIcC\.js|elevated-DSxnYlI1\.js|index-CqK05b1a\.css)$/.test(path);
+  if (!allowed) throw new Error("Asset path is outside the PORT SOLANA library.");
+  return path;
+}
+
+function psAssetMimeType_(path, fallback) {
+  const ext = (String(path).split(".").pop() || "").toLowerCase();
+  const map = {
+    js: "text/javascript; charset=utf-8",
+    css: "text/css; charset=utf-8",
+    json: "application/json; charset=utf-8",
+    glb: "model/gltf-binary",
+    gltf: "model/gltf+json",
+    bin: "application/octet-stream",
+    wasm: "application/wasm",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    png: "image/png",
+    webp: "image/webp",
+    ogg: "audio/ogg",
+    wav: "audio/wav",
+    mp3: "audio/mpeg"
+  };
+  return map[ext] || fallback || "application/octet-stream";
+}
+
+function psFindDriveAssetFile_(root, relativePath) {
+  const parts = relativePath.split("/");
+  let folder = root;
+  for (let i = 0; i < parts.length - 1; i++) {
+    const folders = folder.getFoldersByName(parts[i]);
+    if (!folders.hasNext()) return null;
+    folder = folders.next();
+  }
+  const files = folder.getFilesByName(parts[parts.length - 1]);
+  return files.hasNext() ? files.next() : null;
+}
+
+function psGetOrCreateDriveAssetFolder_(root, relativePath) {
+  const parts = relativePath.split("/");
+  let folder = root;
+  for (let i = 0; i < parts.length; i++) {
+    const folders = folder.getFoldersByName(parts[i]);
+    folder = folders.hasNext() ? folders.next() : folder.createFolder(parts[i]);
+  }
+  return folder;
+}
+
+function psReadAssetIndexMap_(root) {
+  const matches = root.getFilesByName("PORT_SOLANA_ASSET_INDEX.json");
+  if (!matches.hasNext()) return Object.create(null);
+  const index = JSON.parse(matches.next().getBlob().getDataAsString("UTF-8"));
+  const map = Object.create(null);
+  (index.files || []).forEach(function(item) { map[item.path] = item; });
+  return map;
+}
+
+function psLoadOriginalAsset_(relativePath) {
+  const path = psNormalizeAssetPath_(relativePath);
+  const root = DriveApp.getFolderById(PS_EXTRACTED_ASSET_FOLDER_ID);
+  const indexMap = psReadAssetIndexMap_(root);
+  const indexed = indexMap[path];
+  let file = indexed ? DriveApp.getFileById(indexed.id) : psFindDriveAssetFile_(root, path);
+
+  if (!file) {
+    const url = "https://raw.githubusercontent.com/" +
+      PS_ORIGINAL_SOURCE.repo + "/" + PS_ORIGINAL_SOURCE.branch + "/assets/" +
+      path.split("/").map(encodeURIComponent).join("/");
+    const response = UrlFetchApp.fetch(url, {
+      muteHttpExceptions: true,
+      followRedirects: true,
+      headers: { "User-Agent": "PORT-SOLANA-Apps-Script-Asset-Mirror" }
+    });
+    const status = response.getResponseCode();
+    if (status !== 200) {
+      throw new Error("Original asset is not available in the source library (" + status + "): " + path);
+    }
+    const bytes = response.getContent();
+    if (bytes.length > PS_ORIGINAL_SOURCE.maxAssetBytes) {
+      throw new Error("Asset exceeds the 8 MB per-file transfer limit: " + path);
+    }
+    const fileName = path.split("/").pop();
+    const parentPath = path.split("/").slice(0, -1).join("/");
+    const parent = parentPath ? psGetOrCreateDriveAssetFolder_(root, parentPath) : root;
+    const mimeType = psAssetMimeType_(path, response.getHeaders()["Content-Type"]);
+    const blob = Utilities.newBlob(bytes, mimeType, fileName);
+    file = parent.createFile(blob);
+    // The private asset index is rebuilt after lazy imports in bounded batches;
+    // direct path lookup still finds this file on subsequent calls.
+  }
+
+  const blob = file.getBlob();
+  const bytes = blob.getBytes();
+  if (bytes.length > PS_ORIGINAL_SOURCE.maxAssetBytes) {
+    throw new Error("Asset exceeds the 8 MB per-file transfer limit: " + path);
+  }
+  return {
+    ok: true,
+    path: path,
+    name: file.getName(),
+    mimeType: psAssetMimeType_(path, blob.getContentType()),
+    byteLength: bytes.length,
+    encoding: "base64",
+    data: Utilities.base64Encode(bytes)
+  };
+}
+
+/** Fetch one original asset through Apps Script and private Drive. */
+function apiGetOriginalAsset(path) {
+  return psLoadOriginalAsset_(path);
+}
+
+/**
+ * Returns the compiled renderer modules and original stylesheet. The modules
+ * are hosted in Drive after their first request; the browser never contacts
+ * GitHub directly.
+ */
+function apiGetOriginalRuntimeModules() {
+  const files = [
+    { key: "main", path: "index-D9wqGt8m.js" },
+    { key: "city", path: "city-Cwog6g1X.js" },
+    { key: "data", path: "data-BShRbP5B.js" },
+    { key: "devProvider", path: "devProvider-BNdltIcC.js" },
+    { key: "elevated", path: "elevated-DSxnYlI1.js" },
+    { key: "css", path: "index-CqK05b1a.css" }
+  ];
+  const output = files.map(function(item) {
+    const asset = psLoadOriginalAsset_(item.path);
+    return {
+      key: item.key,
+      path: asset.path,
+      mimeType: asset.mimeType,
+      byteLength: asset.byteLength,
+      encoding: asset.encoding,
+      data: asset.data
+    };
+  });
+  return {
+    ok: true,
+    modules: output,
+    totalBytes: output.reduce(function(sum, item) { return sum + item.byteLength; }, 0)
+  };
+}
+
+/** Run once from the editor to verify the original renderer files can be mirrored into Drive. */
+function testOriginalRendererAssetDelivery() {
+  const result = apiGetOriginalRuntimeModules();
+  const summary = {
+    ok: result.ok,
+    moduleCount: result.modules.length,
+    totalMegabytes: Math.round(result.totalBytes / 1048576 * 100) / 100,
+    modules: result.modules.map(function(item) {
+      return { key: item.key, path: item.path, kilobytes: Math.round(item.byteLength / 1024 * 10) / 10 };
+    })
+  };
+  Logger.log(JSON.stringify(summary, null, 2));
+  return summary;
 }
 
 /**
