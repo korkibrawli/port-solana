@@ -674,26 +674,47 @@ function updateMinimap(){
  }
 }
 function openMenu(kind){
- const title=$("menuTitle"),content=$("menuContent");$("menu").classList.add("show");
+ const title=$("menuTitle"),content=$("menuContent");
+ $("menu").classList.add("show");
  if(kind==="garage"){
   title.textContent="VEHICLE GARAGE";
-  const vehicles=[["compact","CITY COMPACT",0,"Balanced city car"],["sport","SPORT COUPE",2600,"Faster acceleration and higher top speed"],["suv","CITY SUV",1900,"More room and a taller ride"],["van","DELIVERY VAN",1400,"Utility body for courier work"]];
-  content.innerHTML='<p class="menu-intro">Choose a vehicle, customise its paint and upgrade performance. Purchases are saved on this device.</p><div class="menu-section">YOUR GARAGE</div><div class="menu-grid">'+vehicles.map(v=>'<button class="menu-option" data-car="'+v[0]+'"><strong>'+v[1]+' · '+(garage.owned.includes(v[0])?"OWNED":"$"+v[2])+'</strong><span>'+v[3]+'</span></button>').join("")+'</div><div class="menu-section">PAINT SHOP · $120</div><div class="swatches">'+palette.map(c=>'<button class="swatch" data-paint="'+c+'" style="background:'+c+'"></button>').join("")+'</div><div class="menu-section">PERFORMANCE</div><div class="menu-grid"><button class="menu-option" data-upgrade="engine"><strong>ENGINE · $450</strong><span>Level '+garage.engine+'/3 · acceleration and top speed</span></button><button class="menu-option" data-upgrade="handling"><strong>HANDLING · $350</strong><span>Level '+garage.handling+'/3 · steering response</span></button></div><p class="menu-note">Wallet $'+cash.toLocaleString()+' · Selected '+garage.selected.toUpperCase()+'</p>';
+  const vehicles=[
+   ["compact","CITY COMPACT",0,"Balanced city car"],
+   ["sport","SPORT COUPE",2600,"Faster acceleration and higher top speed"],
+   ["suv","CITY SUV",1900,"More room and a taller ride"],
+   ["van","DELIVERY VAN",1400,"Utility body for courier work"]
+  ];
+  content.innerHTML='<p class="menu-intro">Choose a vehicle, customise its paint and upgrade performance. Purchases are saved on this device.</p>'+
+   '<div class="menu-section">YOUR GARAGE</div><div class="menu-grid">'+
+   vehicles.map(v=>'<button class="menu-option" data-car="'+v[0]+'"><strong>'+v[1]+' · '+(garage.owned.includes(v[0])?"OWNED":v[2]+' credits')+'</strong><span>'+v[3]+'</span></button>').join("")+
+   '</div><div class="menu-section">PAINT SHOP · 120 CREDITS</div><div class="swatches">'+
+   palette.map(c=>'<button class="swatch" data-paint="'+c+'" style="background:'+c+'"></button>').join("")+
+   '</div><div class="menu-section">PERFORMANCE</div><div class="menu-grid">'+
+   '<button class="menu-option" data-upgrade="engine"><strong>ENGINE UPGRADE</strong><span>450 credits · level '+garage.engine+'/3</span></button>'+
+   '<button class="menu-option" data-upgrade="handling"><strong>HANDLING UPGRADE</strong><span>350 credits · level '+garage.handling+'/3</span></button>'+
+   '</div><p class="menu-note">Wallet: '+cash.toLocaleString()+' credits · Selected: '+garage.selected.toUpperCase()+'</p>';
   content.querySelectorAll("[data-car]").forEach(btn=>btn.addEventListener("click",()=>purchaseCar(btn.dataset.car)));
   content.querySelectorAll("[data-paint]").forEach(btn=>btn.addEventListener("click",()=>purchasePaint(btn.dataset.paint)));
   content.querySelectorAll("[data-upgrade]").forEach(btn=>btn.addEventListener("click",()=>purchaseUpgrade(btn.dataset.upgrade)));
  }else if(kind==="jobs"){
   title.textContent="CITY JOB BOARD";
-  content.innerHTML='<p class="menu-intro">Earn money and experience through civilian work, street races and discovery challenges across the original Miami street network.</p><div class="menu-grid"><button class="menu-option" data-job="courier"><strong>SOLANA EXPRESS</strong><span>Three parcel stops · $160 each plus $300 bonus</span></button><button class="menu-option" data-job="taxi"><strong>COASTLINE TAXI</strong><span>Two passenger stops · $190 each plus $260 bonus</span></button><button class="menu-option" data-job="race"><strong>CITY SPRINT</strong><span>Three checkpoints · 120-second time limit</span></button><button class="menu-option" data-job="sightseeing"><strong>PHOTO TOUR</strong><span>Visit scenic locations and earn discovery rewards</span></button></div><p class="menu-note">Career level '+level+' · XP '+xp.toLocaleString()+' · completed deliveries '+stats.deliveries+'</p>';
-  content.querySelectorAll("[data-job]").forEach(btn=>btn.addEventListener("click",()=>startJob(btn.dataset.job==="sightseeing"?"sightseeing":btn.dataset.job)));
+  content.innerHTML='<p class="menu-intro">Earn money and experience through civilian work, street races and discovery challenges across original Miami.</p>'+
+   '<div class="menu-grid">'+
+   '<button class="menu-option" data-job="courier"><strong>SOLANA EXPRESS</strong><span>Three parcel stops · 160 credits each plus 300 bonus</span></button>'+
+   '<button class="menu-option" data-job="taxi"><strong>COASTLINE TAXI</strong><span>Two passenger stops · 190 credits each plus 260 bonus</span></button>'+
+   '<button class="menu-option" data-job="race"><strong>CITY SPRINT</strong><span>Three checkpoints · 120-second time limit</span></button>'+
+   '<button class="menu-option" data-job="sightseeing"><strong>PHOTO TOUR</strong><span>Visit scenic locations and earn photography rewards</span></button>'+
+   '</div><p class="menu-note">Career level '+level+' · XP '+xp.toLocaleString()+' · completed deliveries '+stats.deliveries+'</p>';
+  content.querySelectorAll("[data-job]").forEach(btn=>btn.addEventListener("click",()=>startJob(btn.dataset.job)));
  }else if(kind==="shops"){
   title.textContent="LOCAL CITY SHOP";
-  content.innerHTML='<p class="menu-intro">Browse city fashion colours and photography equipment. Purchases are saved in your local career.</p>'+
-   '<div class="menu-section">OUTFIT COLOURS · $80</div><div class="swatches">'+palette.map(c=>'<button class="swatch" data-outfit="'+c+'" style="background:'+c+'" aria-label="Outfit '+c+'"></button>').join("")+'</div>'+
-   '<div class="menu-section">PHOTO EQUIPMENT</div><div class="menu-grid">'+
-   '<button class="menu-option" data-lens><strong>PHOTO LENS UPGRADE · $650</strong><span>Level '+playerStyle.photoLens+'/2 · earns extra rewards during photo tours</span></button>'+
-   '<button class="menu-option" data-photo><strong>PHOTO TOUR</strong><span>Visit scenic city locations and collect photography rewards</span></button></div>'+
-   '<p class="menu-note">Wallet &#36;'+cash.toLocaleString()+' · Current outfit '+playerStyle.outfit+'</p>';
+  content.innerHTML='<p class="menu-intro">Browse outfit colours and photography equipment. Purchases are saved in your local career.</p>'+
+   '<div class="menu-section">OUTFIT COLOURS · 80 CREDITS</div><div class="swatches">'+
+   palette.map(c=>'<button class="swatch" data-outfit="'+c+'" style="background:'+c+'" aria-label="Outfit '+c+'"></button>').join("")+
+   '</div><div class="menu-section">PHOTO EQUIPMENT</div><div class="menu-grid">'+
+   '<button class="menu-option" data-lens><strong>PHOTO LENS UPGRADE · 650 CREDITS</strong><span>Level '+playerStyle.photoLens+'/2 · extra photo tour rewards</span></button>'+
+   '<button class="menu-option" data-photo><strong>PHOTO TOUR</strong><span>Visit scenic city locations and collect photography rewards</span></button>'+
+   '</div><p class="menu-note">Wallet: '+cash.toLocaleString()+' credits · Current outfit: '+playerStyle.outfit+'</p>';
   content.querySelectorAll("[data-outfit]").forEach(btn=>btn.addEventListener("click",()=>buyOutfit(btn.dataset.outfit)));
   const lens=content.querySelector("[data-lens]");
   lens.disabled=playerStyle.photoLens>=2;
@@ -701,15 +722,34 @@ function openMenu(kind){
   content.querySelector("[data-photo]").addEventListener("click",()=>startJob("sightseeing"));
  }else if(kind==="properties"){
   title.textContent="PROPERTY & BUSINESS";
-  const list=[["palmetto","PALMETTO APARTMENT",8500,"Starter home in a calm residential block"],["bayview","BAYVIEW LOFT",17500,"Modern high-rise residence"],["harbor","HARBOR WORKSHOP",26500,"A place to customise and store vehicles"],["neon","NEON ROW CAFE",32000,"Small city business investment"]];
-  content.innerHTML='<p class="menu-intro">Buy safe houses and civilian businesses. Owned properties are kept in your local career save.</p><div class="menu-list">'+list.map(x=>'<div class="menu-item"><div><strong>'+x[1]+'</strong><small>'+x[3]+'</small></div><button class="menu-button" data-property="'+x[0]+'" data-price="'+x[2]+'">'+(ownedProperties.includes(x[0])?"OWNED":"$"+x[2])+'</button></div>').join("")+'</div><p class="menu-note">Wallet $'+cash.toLocaleString()+'</p>';
+  const list=[
+   ["palmetto","PALMETTO APARTMENT",8500,"Starter home in a calm residential block"],
+   ["bayview","BAYVIEW LOFT",17500,"Modern high-rise residence"],
+   ["harbor","HARBOR WORKSHOP",26500,"A place to customise and store vehicles"],
+   ["neon","NEON ROW CAFE",32000,"Small city business investment"]
+  ];
+  content.innerHTML='<p class="menu-intro">Buy safe houses and civilian businesses. Owned properties are kept in your local career save.</p><div class="menu-list">'+
+   list.map(x=>'<div class="menu-item"><div><strong>'+x[1]+'</strong><small>'+x[3]+'</small></div><button class="menu-button" data-property="'+x[0]+'" data-price="'+x[2]+'">'+(ownedProperties.includes(x[0])?"OWNED":x[2]+' credits')+'</button></div>').join("")+
+   '</div><p class="menu-note">Wallet: '+cash.toLocaleString()+' credits</p>';
   content.querySelectorAll("[data-property]").forEach(btn=>btn.addEventListener("click",()=>purchaseProperty(btn.dataset.property,Number(btn.dataset.price))));
  }else if(kind==="career"){
   title.textContent="CAREER RECORD";
-  content.innerHTML='<div class="menu-grid"><div class="menu-option"><strong>LEVEL '+level+'</strong><span>'+xp.toLocaleString()+' total XP</span></div><div class="menu-option"><strong>$'+cash.toLocaleString()+'</strong><span>Available balance</span></div><div class="menu-option"><strong>'+stats.deliveries+'</strong><span>Courier jobs completed</span></div><div class="menu-option"><strong>'+stats.races+'</strong><span>City sprints won</span></div><div class="menu-option"><strong>'+stats.taxiFares+'</strong><span>Taxi fares completed</span></div><div class="menu-option"><strong>'+stats.tokens+'</strong><span>City tokens collected</span></div><div class="menu-option"><strong>'+stats.photos+'</strong><span>Photo tours completed</span></div><div class="menu-option"><strong>'+ownedProperties.length+'</strong><span>Properties owned</span></div></div>';
+  content.innerHTML='<div class="menu-grid">'+
+   '<div class="menu-option"><strong>LEVEL '+level+'</strong><span>'+xp.toLocaleString()+' total XP</span></div>'+
+   '<div class="menu-option"><strong>'+cash.toLocaleString()+'</strong><span>Available credits</span></div>'+
+   '<div class="menu-option"><strong>'+stats.deliveries+'</strong><span>Courier jobs completed</span></div>'+
+   '<div class="menu-option"><strong>'+stats.races+'</strong><span>City sprints won</span></div>'+
+   '<div class="menu-option"><strong>'+stats.taxiFares+'</strong><span>Taxi fares completed</span></div>'+
+   '<div class="menu-option"><strong>'+stats.tokens+'</strong><span>City tokens collected</span></div>'+
+   '<div class="menu-option"><strong>'+stats.photos+'</strong><span>Photo tours completed</span></div>'+
+   '<div class="menu-option"><strong>'+ownedProperties.length+'</strong><span>Properties owned</span></div></div>';
  }else if(kind==="map"){
   title.textContent="MIAMI WORLD MAP";
-  content.innerHTML='<p class="menu-intro">The original Miami map is streamed by the city renderer around your current position. The minimap tracks your position and active route.</p><div class="menu-grid"><div class="menu-option"><strong>POSITION</strong><span>'+player.position.x.toFixed(0)+' m · '+player.position.z.toFixed(0)+' m</span></div><div class="menu-option"><strong>DISTRICT</strong><span>'+((worldData&&worldData.districtAt&&worldData.districtAt(player.position.x,player.position.z))||"Miami")+'</span></div></div><p class="menu-note">Map data: original Miami street graph, buildings, shorelines, sidewalks and map layers.</p>';
+  const district=(worldData&&worldData.districtAt&&worldData.districtAt(player.position.x,player.position.z))||"Miami";
+  content.innerHTML='<p class="menu-intro">The original Miami map streams around your current position. The minimap tracks your location and active route.</p>'+
+   '<div class="menu-grid"><div class="menu-option"><strong>POSITION</strong><span>'+player.position.x.toFixed(0)+' m · '+player.position.z.toFixed(0)+' m</span></div>'+
+   '<div class="menu-option"><strong>DISTRICT</strong><span>'+district+'</span></div></div>'+
+   '<p class="menu-note">Original Miami street graph, buildings, shorelines, sidewalks and map layers.</p>';
  }else{
   title.textContent="CITY MENU";
   content.innerHTML='<p class="menu-intro">Explore the streamed city and build your civilian career.</p>';
