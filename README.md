@@ -1,39 +1,43 @@
 # PORT SOLANA — Apps Script Edition
 
-This is the working fork for the PORT SOLANA Google Apps Script web-app edition.
+This branch is the active Google Apps Script-only open-city build.
 
-- Original project: https://github.com/silasedel/gta-day
-- Working branch: `integration/clean-restart`
-- Original baseline: `main`
-- Build plan: [PORT_SOLANA_RESTART.md](PORT_SOLANA_RESTART.md)
+- Original reference: https://github.com/silasedel/gta-day
+- Working branch: \`integration/clean-restart\`
+- Runtime: Google Apps Script HTML Service only
+- Active game files: \`apps-script/Code.gs\` and \`apps-script/Index.html\`
+- Original environment assets: private Drive folder \`PORT_SOLANA_EXTRACTED_ASSETS\`
 - Attribution: [CREDITS.md](CREDITS.md)
 
-## Non-negotiable runtime requirement
+## Current build
 
-The playable game must open from one Google Apps Script web-app URL. The target environment does not permit ordinary third-party website hosting. GitHub is used only for development and version control; GitHub Pages, external CDNs, remote game hosts, and external runtime dependencies are not part of the deployment plan.
+The browser owns rendering, input, animation, driving and local simulation. Apps Script is used for occasional map/model asset requests only; it is never called per frame.
 
-Apps Script serves the application entry point and backend. The browser-side code performs rendering, input, animation, physics, audio and frame-by-frame simulation. Apps Script must never be called once per frame.
+Implemented in this build:
+- A 3×3 streamed Miami tile window with automatic recentering when the player enters a neighboring 200 m map tile.
+- Original road, building, land-cover, footway and prop geometry from the Miami tile data.
+- Selective delivery and rendering of the validated original GLB environment model collection.
+- On-foot movement, third-person camera, building collision and AZERTY ZQSD / arrow-key support.
+- A drivable player vehicle with four garage classes, paint selection and performance upgrades.
+- Browser-simulated ambient traffic and pedestrians.
+- Courier, taxi and timed city sprint activities.
+- Collectible tokens, wallet, XP, levels and activity statistics.
+- Local save/resume for position, vehicle, garage, wallet, activities and camera.
+- Touch movement controls and responsive HUD.
 
-## Project status
+## One-time Apps Script update
 
-The original prebuilt distribution and reference assets are preserved in the repository. The original distribution has not yet been proven to run inside Apps Script HTML Service. Asset delivery, sandbox compatibility, input handling and load performance are explicit engineering gates—not assumed to work.
+1. Replace the complete contents of the Apps Script file \`Code.gs\` with [apps-script/Code.gs](apps-script/Code.gs).
+2. Replace the complete contents of the HTML file named \`Index\` with [apps-script/Index.html](apps-script/Index.html).
+3. Keep the existing \`appsscript.json\` scopes for Drive read access and Sheets access.
+4. Save, then deploy the web app once using **Deploy → Manage deployments → Edit → New version → Deploy**.
 
-The first deliverable is a minimal Apps Script-hosted compatibility test using a small original asset. Only after that works will the project package the full map, models, textures, audio and runtime.
+The asset endpoint expects the existing private Drive folder ID configured in \`PS_EXTRACTED_ASSET_FOLDER_ID\`. The player does not receive Drive IDs or direct Drive URLs.
 
-## Planned game experience
+## Validation status and remaining work
 
-A visually rich, open-city experience focused on exploration and civilian activities: walking, driving, traffic, shops, delivery and taxi-style jobs, photography, recreation, properties, vehicle ownership, cosmetic customisation, progression, achievements and leaderboards.
+The source files pass static JavaScript syntax checks. The tile-window endpoint has a manual Apps Script test named \`testMiamiWorldWindow\`. The full game has not yet been independently exercised in the user's deployed browser session after this consolidated build.
 
-## Architecture rules
+This is a substantial playable open-city build, not a claim that every feature of the original compiled game has been ported. The original prebuilt distribution is a large compiled application, and this branch still does not include its full renderer/material pipeline, every city interior, account-backed cross-device career sync or a global multiplayer service. Do not mistake repository syntax checks for a deployed runtime test.
 
-- Apps Script HTML Service is the only game entrypoint.
-- The browser runs the real-time game loop locally.
-- Apps Script handles authentication, profiles, cloud saves and validated progression transactions.
-- Google Sheets may store structured player data; Drive may store private asset packages where appropriate.
-- Large binary assets must be tested with a small end-to-end prototype before choosing a delivery strategy.
-- No per-frame RPC calls, external CDNs or non-Google runtime hosting.
-- Preserve the original visual assets and renderer wherever technically compatible; do not replace them with a low-detail placeholder.
-
-## Attribution and rights
-
-The original creator and project are credited in [CREDITS.md](CREDITS.md). The repository maintainer reports that the creator said the files may be used by others. That report is not a formal license grant, and individual third-party asset and dependency terms still need review.
+No external CDN, GitHub Pages host or third-party runtime service is used. OSM map data attribution is shown in-game.
