@@ -235,6 +235,7 @@ const nativeXHRAbort=XMLHttpRequest.prototype.abort;
 XMLHttpRequest.prototype.open=function(method,url,async,user,password){
  this.__psAssetPath=assetPathFromUrl(url);
  this.__psAssetAborted=false;
+ this.__psSyncAssetRequest=async===false;
  return nativeXHROpen.call(this,method,url,async!==false,user,password);
 };
 XMLHttpRequest.prototype.send=function(body){
@@ -592,7 +593,7 @@ async function changePlayerAvatar(category){
 }
 async function changeSpecificPlayerAvatar(path){
  const safe=normalisePlayerAvatar(path);
- if(safe.indexOf("characters/")!==0)return;
+ if(safe.indexOf("characters/")!==0&&safe!=="player.glb")return;
  try{
   notify("LOADING ORIGINAL CHARACTER…");
   await loadPlayerAvatarPath(safe);
@@ -1174,23 +1175,51 @@ function updateAmbientEvents(now){
  const path=chooseAmbientEventPath();
  if(path)playOneShot(path,.08+Math.random()*.08);
 }
+async function createAudioFromCandidates(paths,loop,volume){
+ let lastError=null;
+ for(const path of paths){
+  try{return await createAudio(path,loop,volume);}
+  catch(error){lastError=error;}
+ }
+ throw lastError||new Error("No compatible original engine sound asset was found.");
+}
 async function setEngineSound(style){
  const spec=originalVehicleSpecs&&originalVehicleSpecs[style];
- const cls=spec&&spec.cls||style;
- const engineCode=String(spec&&spec.eng||"i4").toLowerCase();
- const type=cls==="bus"?"bus":
-  cls==="van"||cls==="pickup"||cls==="truck"||engineCode.startsWith("dsl")?"diesel":
-  engineCode.startsWith("v6")?"v6":
-  /^(v8|v10|v12|w16)/.test(engineCode)?"v8":"i4";
- const movingFile=type==="v6"?"v6_low":type+"_mid";
- const highFile=type==="v6"?"v6_low":type+"_high";
- if(type===engineSoundKind&&engineIdle&&engineMove&&engineHigh)return;
+ const cls=String(spec&&spec.cls||style).toLowerCase();
+ const code=String(spec&&spec.eng||"i4").toLowerCase();
+ let family="i4";
+ if(cls==="bus")family="bus";
+ else if(cls.indexOf("moto")>=0||code.indexOf("moto")>=0)family="moto";
+ else if(code.indexOf("dsl")===0||code.indexOf("diesel")===0||["van","pickup","truck"].includes(cls))family="diesel";
+ else if(code.indexOf("v10")===0)family="v10";
+ else if(code.indexOf("v12")===0||code.indexOf("w16")===0)family="v12";
+ else if(code.indexOf("v8")===0)family="v8";
+ else if(code.indexOf("v6")===0)family="v6";
+ else if(code.indexOf("i3")===0)family="i3";
+ else if(code.indexOf("i4")===0||code==="")family="i4";
+ if(family===engineSoundKind&&engineIdle&&engineMove&&engineHigh)return;
+ const engineBank=["i4","v6","v8","v10","diesel"].includes(family)?family:null;
+ const fallbackFamily=family==="v12"?"v12":family==="i3"?"i3":family;
+ function candidates(stage){
+  const list=[];
+  if(engineBank){
+   const wav="audio/engines/"+engineBank+"_"+stage+".wav";
+   if(!(engineBank==="diesel"&&stage==="high"))list.push(wav);
+  }
+  const vehicleStage=(family==="v6"&&stage!=="idle")?"low":stage;
+  list.push("audio/vehicles/"+fallbackFamily+"_"+vehicleStage+".ogg");
+  if(family==="v6"&&stage==="high")list.push("audio/vehicles/v6_low.ogg");
+  if(family==="diesel"&&stage==="high")list.push("audio/vehicles/diesel_mid.ogg");
+  if(family==="bus"&&stage==="high")list.push("audio/vehicles/bus_mid.ogg");
+  if(family==="moto"&&stage==="high")list.push("audio/vehicles/moto_mid.ogg");
+  return list;
+ }
  const [idle,moving,high]=await Promise.all([
-  createAudio("audio/vehicles/"+type+"_idle.ogg",true,.38),
-  createAudio("audio/vehicles/"+movingFile+".ogg",true,.28),
-  createAudio("audio/vehicles/"+highFile+".ogg",true,.20)
+  createAudioFromCandidates(candidates("idle"),true,.38),
+  createAudioFromCandidates(candidates("mid"),true,.28),
+  createAudioFromCandidates(candidates("high"),true,.20)
  ]);
- engineIdle=idle;engineMove=moving;engineHigh=high;engineSoundKind=type;
+ engineIdle=idle;engineMove=moving;engineHigh=high;engineSoundKind=family;
  $("engineIdleAudio").src=idle.src;$("engineIdleAudio").volume=0;
  $("engineMoveAudio").src=moving.src;$("engineMoveAudio").volume=0;
  if(audioUnlocked&&vehicle.active){
@@ -1406,6 +1435,7 @@ function openMenu(kind){
    '<button class="menu-option" data-avatar="port"><strong>PORT LOOK</strong><span>Workwear style</span></button>'+
    '<button class="menu-option" data-avatar="nightlife"><strong>NIGHTLIFE LOOK</strong><span>Evening city clothing</span></button>'+
    '</div><div class="menu-section">SPECIAL ORIGINAL CHARACTERS</div><div class="menu-grid">'+
+   '<button class="menu-option" data-special-avatar="player.glb"><strong>ORIGINAL PLAYER</strong><span>Original player character model</span></button>'+
    '<button class="menu-option" data-special-avatar="characters/Michelle.glb"><strong>MICHELLE</strong><span>Original source character model</span></button>'+
    '<button class="menu-option" data-special-avatar="characters/Xbot.glb"><strong>XBOT</strong><span>Original robotic character model</span></button>'+
    '<button class="menu-option" data-special-avatar="characters/readyplayer.me.glb"><strong>READY PLAYER ME</strong><span>Original avatar model</span></button>'+
