@@ -31,13 +31,14 @@ Combat, weapon, robbery, police/civilian-combat, and voice libraries are not par
 - Original player and civilian character models, skeleton-aware cloning and procedural idle/walk/run animation.
 - Ambient traffic following the original road graph, lane offsets and connected road junctions.
 - On-foot ZQSD/AZERTY, WASD and arrow-key movement, running, third-person camera and building/water checks.
-- Four garage vehicle classes, paint, engine and handling upgrades, horns and vehicle-specific engine audio.
+- The original source-built civilian vehicle fleet in the player dealership, with saved ownership, paint, engine and handling upgrades, horns, steering and model-specific engine audio.
+- Ambient traffic selected from the same civilian fleet and routed along the original connected road graph.
 - Player-centred local minimap with road lines, building footprints, storefronts, collectibles and active destinations.
 - Courier, taxi, city sprint and photo-tour activities with route markers, career XP and rewards.
 - Collectibles, local shops, outfit colours, photo equipment and property purchases.
 - District ambience, surface-dependent footsteps, day/night cycle and a toggleable rain particle/weather effect.
 - Local career saves, optional account sign-in and cloud career save endpoints.
-- Responsive HUD and touch movement controls.
+- Responsive HUD, touch movement controls and a browser diagnostics report available with `window.PORT_SOLANA_DIAGNOSTICS()` in the web-app browser console.
 
 ## Install / update in Apps Script
 
@@ -61,7 +62,7 @@ The asset bridge expects the configured private Drive folder ID in `PS_EXTRACTED
 
 ## Validation notes
 
-The current JavaScript files pass static syntax checks, and the full source asset tree was compared against the original repository with no missing asset paths. The city model manifest and safe audio catalogue keys were also checked against the original source.
+The current JavaScript files pass static syntax checks, and the full source asset tree was compared against the original repository with no missing asset paths. The city model manifest, original vehicle catalogue, safe audio catalogue keys and decoder assets were also checked against the original source.
 
 A static check is not a substitute for opening the newly deployed Apps Script web app in a real browser. Rendering, memory use and Apps Script quota behaviour still need to be confirmed on the target device. This branch is a substantial playable city edition, not a claim that every subsystem of the original game has been ported. Rapier-backed vehicle physics, every original interior and online multiplayer are not currently included.
 
