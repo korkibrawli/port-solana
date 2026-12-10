@@ -410,13 +410,17 @@ function buildScene(data,modelAssets){
   (features.buildings||[]).forEach(function(f){
     addBuilding(P,N,C,localPolygon(f,scale,x0,z0),f.h,f.id,f.st);
   });
-  // Original city props: use palm GLBs on selected tree positions even when the map's type is simply "tree".
-  var treeAssetCounter=0,originalModelPlacements={palms:0,bushes:0};
+  // Original city props: use the preserved GLB inventory where a matching city prop exists.
+  var treeAssetCounter=0,originalModelPlacements={palms:0,bushes:0,flowers:0,streetFurniture:0,waste:0};
   (features.props||[]).forEach(function(prop){
     var type=String(prop.type||"").toLowerCase(),x=Number(prop.x)-x0,z=Number(prop.z)-z0;
-    var selectedPalm=type==="palm"||(type==="tree"&&modelAssets&&modelAssets.palm&&treeAssetCounter%4===1);
-    if(selectedPalm&&modelAssets&&modelAssets.palm){
-      addGlbModel(P,N,C,modelAssets.palm,x,z,5.8,(treeAssetCounter*1.37)%6.283);
+    var palmModel=modelAssets&&modelAssets.palm;
+    if(type==="palm"&&modelAssets&&modelAssets.palmShort)palmModel=modelAssets.palmShort;
+    else if(type==="tree"&&treeAssetCounter%8===5&&modelAssets&&modelAssets.palmBend)palmModel=modelAssets.palmBend;
+    else if(type==="tree"&&treeAssetCounter%8===7&&modelAssets&&modelAssets.palmTall)palmModel=modelAssets.palmTall;
+    var selectedPalm=type==="palm"||(type==="tree"&&modelAssets&&palmModel&&treeAssetCounter%4===1);
+    if(selectedPalm&&modelAssets&&palmModel){
+      addGlbModel(P,N,C,palmModel,x,z,5.8,(treeAssetCounter*1.37)%6.283);
       originalModelPlacements.palms++;
     }else if(type==="tree"||type==="palm"){
       var trunk=type==="palm"?.25:.32,top=type==="palm"?5.8:3.5,rad=type==="palm"?1.3:1.8;
@@ -442,18 +446,32 @@ function buildScene(data,modelAssets){
         }
       }
     }
-    if(type==="tree"&&modelAssets&&modelAssets.bush&&(treeAssetCounter%2===0)){
+    if(type==="tree"&&modelAssets){
       var shrubAngle=treeAssetCounter*2.399963229728653;
-      addGlbModel(P,N,C,modelAssets.bush,x+Math.cos(shrubAngle)*1.4,z+Math.sin(shrubAngle)*1.4,1.55,shrubAngle+.6);
-      originalModelPlacements.bushes++;
+      var shrubModel=treeAssetCounter%5===2&&modelAssets.bushFlowers?modelAssets.bushFlowers:modelAssets.bush;
+      if(shrubModel&&(treeAssetCounter%2===0)){
+        addGlbModel(P,N,C,shrubModel,x+Math.cos(shrubAngle)*1.4,z+Math.sin(shrubAngle)*1.4,1.55,shrubAngle+.6);
+        if(shrubModel===modelAssets.bushFlowers)originalModelPlacements.flowers++;else originalModelPlacements.bushes++;
+      }
     }
-    if(type==="tree")treeAssetCounter++;
+    if(type==="waste"&&modelAssets&&modelAssets.dumpster){
+      addGlbModel(P,N,C,modelAssets.dumpster,x,z,1.55,0);originalModelPlacements.waste++;
+    }else if(type==="stop"&&modelAssets&&modelAssets.parasolA){
+      addGlbModel(P,N,C,modelAssets.parasolA,x,z,2.8,(treeAssetCounter%3)*.9);originalModelPlacements.streetFurniture++;
+    }else if((type==="art"||type==="fountain")&&modelAssets&&modelAssets.planter){
+      addGlbModel(P,N,C,modelAssets.planter,x,z,1.35,treeAssetCounter*.31);originalModelPlacements.streetFurniture++;
+    }else if(type==="bus"){
+      addPlayerBox(P,N,C,x,1.35,z,2.45,1.65,6.5,[.76,.78,.72]);
+      addPlayerBox(P,N,C,x,2.02,z,2.12,.12,4.8,[.15,.27,.30]);
+    }
+    if(type==="tree"||type==="palm")treeAssetCounter++;
     if(type==="lamp"||type==="signal"){
       var rr=.10,hh=4.4;
       pushQuad(P,N,C,[x-rr,.05,z-rr],[x+rr,.05,z-rr],[x+rr,hh,z+rr],[x-rr,hh,z+rr],[.25,.29,.29]);
       pushQuad(P,N,C,[x-rr,.05,z-rr],[x-rr,.05,z+rr],[x-rr,hh,z+rr],[x-rr,hh,z-rr],[.32,.36,.36]);
       addFlat(P,N,C,[[x-.45,z-.45],[x+.45,z-.45],[x+.45,z+.45],[x-.45,z+.45]],hh,[.93,.77,.47]);
     }
+    if(type==="hydrant")addPlayerSphere(P,N,C,x,.42,z,.38,[.74,.16,.10]);
   });
   // Spawn beacon.
   var spawn=data.playerSpawn||{x:x0+size*.5,z:z0+size*.5},sx=spawn.x-x0,sz=spawn.z-z0;
@@ -1174,8 +1192,8 @@ function finishWorldLoad(data,modelAssets,assetNote,preservedState){
   streamInFlight=false;
   status("rpc","CONNECTED","good");status("tileStatus","LOADED","good");status("renderStatus","3D RENDERING","good");
   var placement=scene.originalModels||{palms:0,bushes:0};
-  if(modelAssets&&(placement.palms+placement.bushes)>0){
-    status("modelStatus","PALMS "+placement.palms+" · SHRUBS "+placement.bushes,"good");
+  if(modelAssets&&(placement.palms+placement.bushes+placement.flowers+placement.streetFurniture+placement.waste)>0){
+    status("modelStatus","PALMS "+placement.palms+" · SHRUBS "+placement.bushes+" · PROPS "+(placement.streetFurniture+placement.waste),"good");
   }else{
     status("modelStatus","PROCEDURAL FALLBACK","wait");
   }
@@ -1209,14 +1227,28 @@ function load(centerKey,isStreaming){
       google.script.run.withSuccessHandler(function(assetResult){
         try{
           if(!assetResult||!assetResult.ok||!Array.isArray(assetResult.models))throw new Error("The original model endpoint returned an incomplete response.");
-          var models={palm:null,bush:null},modelErrors=[];
+          var models={palm:null,bush:null,palmBend:null,palmShort:null,palmTall:null,bushDetailed:null,bushFlowers:null,dumpster:null,parasolA:null,parasolB:null,planter:null,quaterniusBush:null},modelErrors=[];
+          var modelKeys={
+            "city/models/kenney_tree_palmDetailedTall/tree_palmDetailedTall.glb":"palm",
+            "city/models/kenney_plant_bushLarge/plant_bushLarge.glb":"bush",
+            "city/models/kenney_tree_palmBend/tree_palmBend.glb":"palmBend",
+            "city/models/kenney_tree_palmShort/tree_palmShort.glb":"palmShort",
+            "city/models/kenney_tree_palmTall/tree_palmTall.glb":"palmTall",
+            "city/models/kenney_plant_bushDetailed/plant_bushDetailed.glb":"bushDetailed",
+            "city/models/quaternius/bush_flowers.glb":"bushFlowers",
+            "city/models/kenney_dumpster/dumpster.glb":"dumpster",
+            "city/models/kenney_detail-parasol-a/detail-parasol-a.glb":"parasolA",
+            "city/models/kenney_detail-parasol-b/detail-parasol-b.glb":"parasolB",
+            "city/models/kenney_planter/planter.glb":"planter",
+            "city/models/quaternius/bush.glb":"quaterniusBush"
+          };
           assetResult.models.forEach(function(asset){
             try{
-              if(asset.path==="city/models/kenney_tree_palmDetailedTall/tree_palmDetailedTall.glb")models.palm=parseGlbModel(asset);
-              else if(asset.path==="city/models/kenney_plant_bushLarge/plant_bushLarge.glb")models.bush=parseGlbModel(asset);
-            }catch(modelError){modelErrors.push(modelError&&modelError.message?modelError.message:String(modelError));}
+              var key=modelKeys[asset.path];
+              if(key)models[key]=parseGlbModel(asset);
+            }catch(modelError){modelErrors.push(asset.path+": "+(modelError&&modelError.message?modelError.message:String(modelError)));}
           });
-          if(!models.palm&&!models.bush)throw new Error(modelErrors.join("; ")||"No selected original models could be parsed.");
+          if(!models.palm&&!models.bush&&!models.dumpster&&!models.parasolA)throw new Error(modelErrors.join("; ")||"No selected original models could be parsed.");
           cachedModelAssets=models;
           var loadedCount=(models.palm?1:0)+(models.bush?1:0);
           var note="Loaded "+loadedCount+" original GLB model"+(loadedCount===1?"":"s")+".";
@@ -1230,8 +1262,18 @@ function load(centerKey,isStreaming){
         console.error(assetError);
         finishWorldLoad(data,null,"Original model delivery failed; procedural scenery is active. "+(assetError&&assetError.message?assetError.message:"Unknown asset error")+".",preservedState);
       }).apiGetMiamiModelAssets([
+        "city/models/kenney_detail-parasol-a/detail-parasol-a.glb",
+        "city/models/kenney_detail-parasol-b/detail-parasol-b.glb",
+        "city/models/kenney_dumpster/dumpster.glb",
+        "city/models/kenney_plant_bushDetailed/plant_bushDetailed.glb",
+        "city/models/kenney_plant_bushLarge/plant_bushLarge.glb",
+        "city/models/kenney_planter/planter.glb",
+        "city/models/kenney_tree_palmBend/tree_palmBend.glb",
         "city/models/kenney_tree_palmDetailedTall/tree_palmDetailedTall.glb",
-        "city/models/kenney_plant_bushLarge/plant_bushLarge.glb"
+        "city/models/kenney_tree_palmShort/tree_palmShort.glb",
+        "city/models/kenney_tree_palmTall/tree_palmTall.glb",
+        "city/models/quaternius/bush_flowers.glb",
+        "city/models/quaternius/bush.glb"
       ]);
     }catch(error){
       streamInFlight=false;
