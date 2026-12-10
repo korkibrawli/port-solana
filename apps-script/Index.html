@@ -51,7 +51,7 @@ button.secondary{background:#23383d;color:#deebe6;border:1px solid #41595b}
 button:disabled{opacity:.55;cursor:wait}
 .note{margin:14px 0 0;color:#91a5a5;font-size:11px;line-height:1.6}
 .footer{margin-top:14px;color:#71888b;font-size:9px;line-height:1.5}
-@media(max-width:860px){.layout{grid-template-columns:1fr}.stage{height:62vh;min-height:390px}.panel{padding:15px}}
+@media(max-width:860px){.layout{grid-template-columns:1fr}.stage{height:62vh;min-height:390px}.panel{padding:15px}.touch-pad{display:grid}}
 @media(max-width:460px){body{padding:9px}.stage{height:56vh;min-height:340px}.topline{align-items:flex-start}.version{max-width:110px;text-align:right}}
 </style>
 </head>
@@ -95,7 +95,6 @@ button:disabled{opacity:.55;cursor:wait}
         <span class="key"><i class="swatch" style="background:#697b7d"></i>Sidewalks</span>
         <span class="key"><i class="swatch" style="background:#313b40"></i>Roads</span>
       </div>
-      <div class="actions">
       <div class="actions"><button id="openJobs">CITY JOBS</button><button class="secondary" id="openGarage">GARAGE</button><button class="secondary" id="saveGame">SAVE GAME</button><button class="secondary" id="reload">RELOAD AREA</button><button class="secondary" id="reset">RESET CAMERA</button></div>
       <p class="note" id="detail">Loading the original Miami world chunk from Drive…</p>
       <p class="note">AZERTY ZQSD / arrow keys: move and drive. E interacts. G opens the garage; J opens city jobs. Shift runs; Space is the handbrake. Progress auto-saves on this device.</p>
@@ -115,7 +114,7 @@ var vehicle={x:0,z:0,heading:0,speed:0,active:false,exists:false};
 var keys=Object.create(null),worldSize=600,lastFrame=0,lastHudUpdate=0,lastMiniUpdate=0;
 var cachedModelAssets=null,streamInFlight=false,lastStreamCheck=0,loadedCenterKey=null;
 var cash=500,missionTargets=[],missionIndex=0,missionState="available",collectibles=[],paused=false;
-var missionKind="courier",missionStartedAt=0,missionDuration=0,lastLocalSave=0;
+var missionKind="courier",missionStartedAt=0,missionDuration=0,lastLocalSave=0,allMissionTargets=[];
 var garage={owned:["compact"],selected:"compact",paint:"#087d78",engine:0,handling:0};
 var gameStats={xp:0,level:1,jobsCompleted:0,tokens:0,totalDeliveries:0};
 var LOCAL_SAVE_KEY="PORT_SOLANA_SAVE_V1";
@@ -699,7 +698,8 @@ function createActivityPoints(data,scene){
     }
   }
   selected.sort(function(a,b){return a.d-b.d});
-  missionTargets=selected.slice(0,3).map(function(p){return{x:p.x,z:p.z}});
+  allMissionTargets=selected.slice(0,3).map(function(p){return{x:p.x,z:p.z}});
+  missionTargets=allMissionTargets.slice();
   collectibles=selected.slice(3,7).map(function(p){return{x:p.x,z:p.z,found:false}});
   missionIndex=0;missionState="available";
   updateGameplayHud();
@@ -801,9 +801,10 @@ function updateGameplayHud(){
 }
 function startActivity(kind){
   kind=kind||"courier";
-  if(!missionTargets||missionTargets.length<(kind==="taxi"?2:3)){
+  if(!allMissionTargets||allMissionTargets.length<(kind==="taxi"?2:3)){
     $("detail").textContent="The current area does not have enough route points. Explore another block and try again.";return;
   }
+  missionTargets=allMissionTargets.slice(0,kind==="taxi"?2:3);
   missionKind=kind;missionState="active";missionIndex=0;missionStartedAt=performance.now();
   missionDuration=kind==="race"?120000:0;
   updateGameplayHud();
@@ -985,7 +986,8 @@ function saveLocalGame(silent){
       player:{x:x0+player.x,z:z0+player.z,heading:player.heading},
       vehicle:{x:x0+vehicle.x,z:z0+vehicle.z,heading:vehicle.heading,speed:vehicle.speed,active:vehicle.active,exists:vehicle.exists},
       garage:garage,stats:gameStats,
-      mission:{kind:missionKind,state:missionState,index:missionIndex,startedAt:missionStartedAt,duration:missionDuration,targets:missionTargets.map(function(t){return{x:x0+t.x,z:z0+t.z}})},
+      camera:{yaw:yaw,pitch:pitch,distance:distance},
+    mission:{kind:missionKind,state:missionState,index:missionIndex,startedAt:missionStartedAt,duration:missionDuration,targets:missionTargets.map(function(t){return{x:x0+t.x,z:z0+t.z}})},
       collectibles:collectibles.map(function(t){return{x:x0+t.x,z:z0+t.z,found:t.found}})
     };
     localStorage.setItem(LOCAL_SAVE_KEY,JSON.stringify(state));
@@ -1017,6 +1019,7 @@ function restoreLocalProgress(data){
     garage.handling=Math.max(0,Math.min(3,Number(save.garage.handling)||0));
   }
   if(save.stats)Object.keys(gameStats).forEach(function(k){if(Number.isFinite(Number(save.stats[k])))gameStats[k]=Math.max(0,Number(save.stats[k]));});
+  if(save.camera){yaw=Number(save.camera.yaw)||yaw;pitch=Math.max(.12,Math.min(1.15,Number(save.camera.pitch)||pitch));distance=Math.max(9,Math.min(70,Number(save.camera.distance)||distance));}
   if(save.mission&&Array.isArray(save.mission.targets)){
     missionKind=save.mission.kind==="taxi"||save.mission.kind==="race"?save.mission.kind:"courier";
     missionState=["active","complete","failed","available"].indexOf(save.mission.state)>=0?save.mission.state:"available";
@@ -1140,7 +1143,8 @@ function captureWorldState(){
     missionTargets:missionTargets.map(function(t){return{x:oldX0+t.x,z:oldZ0+t.z}}),
     collectibles:collectibles.map(function(t){return{x:oldX0+t.x,z:oldZ0+t.z,found:t.found}}),
     missionIndex:missionIndex,missionState:missionState,cash:cash,missionKind:missionKind,missionDuration:missionDuration,
-    garage:JSON.parse(JSON.stringify(garage)),stats:JSON.parse(JSON.stringify(gameStats)),collectibleTotal:collectibles.length
+    garage:JSON.parse(JSON.stringify(garage)),stats:JSON.parse(JSON.stringify(gameStats)),collectibleTotal:collectibles.length,
+    camera:{yaw:yaw,pitch:pitch,distance:distance}
   };
 }
 function restoreWorldState(state,data){
@@ -1155,13 +1159,16 @@ function restoreWorldState(state,data){
   collectibles=state.collectibles.map(function(t){return{x:t.x-newX0,z:t.z-newZ0,found:t.found}});
   missionIndex=state.missionIndex;missionState=state.missionState;cash=state.cash;missionKind=state.missionKind||"courier";missionDuration=state.missionDuration||0;
   if(state.garage)garage=state.garage;if(state.stats)gameStats=state.stats;
+  if(state.camera){yaw=state.camera.yaw;pitch=state.camera.pitch;distance=state.camera.distance;}
   target=[vehicle.active?vehicle.x:player.x,vehicle.active?1.35:1.12,vehicle.active?vehicle.z:player.z];
   updateGameplayHud();
   $("playerPosition").textContent=player.x.toFixed(1)+" m · "+player.z.toFixed(1)+" m";
   $("vehicleState").textContent=vehicle.active?"DRIVING":"PARKED";
 }
 function finishWorldLoad(data,modelAssets,assetNote,preservedState){
-  var scene=buildScene(data,modelAssets);upload(scene);
+  var scene=buildScene(data,modelAssets);
+  payload=data;
+  upload(scene);
   if(preservedState)restoreWorldState(preservedState,data);else restoreLocalProgress(data);
   loadedCenterKey=data.tile.centerKey||data.tile.key;
   streamInFlight=false;
@@ -1178,7 +1185,7 @@ function finishWorldLoad(data,modelAssets,assetNote,preservedState){
   $("landcover").textContent=data.counts.landcover;$("props").textContent=data.counts.props;
   $("detail").textContent=(assetNote||"Original environment assets loaded.")+" Explore the streamed Miami blocks, drive, complete city jobs and collect tokens.";
   $("credit").textContent=(data.attribution||"Original Miami map data.")+" · Original tile window: "+data.counts.loadedTiles+" adjacent tiles.";
-  $("reload").disabled=false;resetCamera();saveLocalGame(true);if(!loopStarted){loopStarted=true;frame();}
+  $("reload").disabled=false;if(!preservedState&&!readLocalSave())resetCamera();saveLocalGame(true);if(!loopStarted){loopStarted=true;frame();}
 }
 function load(centerKey,isStreaming){
   if(streamInFlight)return;
@@ -1192,7 +1199,6 @@ function load(centerKey,isStreaming){
   google.script.run.withSuccessHandler(function(data){
     try{
       if(!data||!data.ok||!data.tile||!data.features)throw new Error("The 3D world window endpoint returned an incomplete area.");
-      payload=data;
       if(!gl)initGL();
       if(cachedModelAssets){
         finishWorldLoad(data,cachedModelAssets,"Original GLB environment models loaded.",preservedState);
