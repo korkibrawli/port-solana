@@ -150,6 +150,7 @@ let accountToken=localStorage.getItem(ACCOUNT_KEY)||"",accountProfile=null,accou
 let mission={kind:"",active:false,index:0,startedAt:0,duration:0,targets:[]};
 let cameraYaw=.55,cameraPitch=.42,cameraDistance=15,drag=null,lastFrame=0,runTime=0,worldReady=false,paused=false,streamCheck=0,lastSave=0,lastStep=0,toastTimer=null,audioUnlocked=false,worldDay=12;
 let activeHouse=null,ambientStarted=false,loadedPropCount=0,loadedPedCount=0,loadMessages=[],pedestrianBatchBusy=false,lastPedestrianBatchPosition=null,buildingBuckets=new Map();
+let pedestrianVisited=new Set(),lastPedestrianBatchAt=0,nextAmbientEventAt=0;
 const palette=["#087d78","#b94235","#d2a142","#e7e8df","#335f98","#272d35","#865ab2","#bd7445"];
 function setProgress(value,message){$("loadFill").style.width=Math.max(0,Math.min(100,value))+"%";$("loadMessage").textContent=message||"";}
 function setStatus(cityText,assetText){$("cityStatus").textContent=cityText;$("assetStatus").textContent=assetText;}
@@ -513,8 +514,11 @@ async function loadAdditionalCityProps(){
   if(!response.ok)throw new Error("Original city model manifest was not available.");
   manifest=await response.json();
  }catch(error){console.warn("[PORT SOLANA prop manifest]",error);}
- const counts={hydrant:2,bench:3,trash_can:3,planter_box:3,planter_pot_clay:2,potted_succulent:3,shrub_large_a:3,shrub_large_c:3,bush_rooibos:2,fern:3,calathea:2,anthurium:2,palm_tall:3,palm_tall_simple:2,palm_bend:2,palm_short:2,bush_lowpoly:4,bush_lowpoly_large:4,beach_umbrella_a:2,beach_umbrella_b:2,planter_lowpoly:3,dumpster:2};
+ const counts={hydrant:2,hydrant_lo:3,bench:3,trash_can:3,trash_can_lo:4,planter_box:3,planter_pot_clay:2,potted_succulent:3,shrub_large_a:3,shrub_large_c:3,shrub_a_lo:6,bush_rooibos:2,fern:3,calathea:2,anthurium:2,palm_tall:3,palm_tall_simple:2,palm_bend:2,palm_short:2,bush_lowpoly:4,bush_lowpoly_large:4,beach_umbrella_a:2,beach_umbrella_b:2,planter_lowpoly:3,dumpster:2};
  const tasks=(Array.isArray(manifest)?manifest:[]).map(item=>({key:item.key,url:item.url,count:counts[item.key]||1}));
+ tasks.push({key:"hydrant_lowpoly",url:"/assets/city/models/hydrant_lo/hydrant_lo.gltf",count:3});
+ tasks.push({key:"shrub_lowpoly",url:"/assets/city/models/shrub_a_lo/shrub_a_lo.gltf",count:6});
+ tasks.push({key:"trash_can_lowpoly",url:"/assets/city/models/trash_can_lo/trash_can_lo.gltf",count:4});
  tasks.push({key:"quaternius_bush",url:"/assets/city/models/quaternius/bush.glb",count:3});
  tasks.push({key:"quaternius_flowers",url:"/assets/city/models/quaternius/bush_flowers.glb",count:2});
  let completed=0;
@@ -538,30 +542,66 @@ async function loadAdditionalCityProps(){
 }
 async function loadPedestrianPool(){
  try{const catalog=await callApi("apiListOriginalHumanAssets");pedestrianCatalog=catalog.models||[];}
- catch(error){console.warn("[PORT SOLANA pedestrian catalogue]",error);pedestrianCatalog=[];}
- const preferred=["h16_casual_m.glb","h17_casual_f.glb","h34_business_m.glb","h35_business_f.glb","h00_beach_m.glb","h01_beach_f.glb","h50_port_m.glb","h53_port_f.glb"];
- const chosen=preferred.filter(path=>pedestrianCatalog.includes(path));pedestrianCursor=0;
- for(const path of chosen){await loadOneCivilianModel(path);const idx=pedestrianCatalog.indexOf(path);if(idx>=pedestrianCursor)pedestrianCursor=idx+1;}
- if(!pedestrianModels.length&&pedestrianCatalog.length)await loadNextPedestrianBatch(false);
- loadedPedCount=pedestrianModels.length;if(loadedPedCount)spawnPedestrians(16);
+ catch(error){console.warn("[PORT SOLANA civilian catalogue]",error);pedestrianCatalog=[];}
+ pedestrianVisited=new Set();pedestrianCursor=0;
+ const categoryOrder=["casual","beach","business","port","sport","nightlife"];
+ const grouped=new Map();
+ pedestrianCatalog.forEach(path=>{
+  const match=/^h\d+_([a-z]+)_[mf]\.glb$/i.exec(path);
+  if(!match)return;
+  if(!grouped.has(match[1]))grouped.set(match[1],[]);
+  grouped.get(match[1]).push(path);
+ });
+ const categories=categoryOrder.filter(name=>grouped.has(name))
+  .concat(Array.from(grouped.keys()).filter(name=>categoryOrder.indexOf(name)<0).sort());
+ const chosen=[],seen=new Set();
+ for(let round=0;round<2;round++){
+  categories.forEach(category=>{
+   const candidate=(grouped.get(category)||[])[round];
+   if(candidate&&!seen.has(candidate)){chosen.push(candidate);seen.add(candidate);}
+  });
+ }
+ for(const candidate of pedestrianCatalog){
+  if(chosen.length>=12)break;
+  if(!seen.has(candidate)){chosen.push(candidate);seen.add(candidate);}
+ }
+ await Promise.all(chosen.map(loadOneCivilianModel));
+ loadedPedCount=pedestrianVisited.size;
+ if(!pedestrianModels.length&&pedestrianCatalog.length)await loadNextPedestrianBatch(false,true);
+ if(pedestrianModels.length)spawnPedestrians(18);
  lastPedestrianBatchPosition=player.position.clone();
+ lastPedestrianBatchAt=performance.now();
+ setStatus("CITY POPULATION","CIVILIANS "+loadedPedCount+"/"+pedestrianCatalog.length);
 }
 async function loadOneCivilianModel(path){
  if(pedestrianModels.some(item=>item.path===path))return;
- try{const gltf=await loader.loadAsync("/assets/humans/"+path);gltf.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});pedestrianModels.push({path:path,scene:gltf.scene});}
- catch(error){console.warn("[PORT SOLANA civilian model]",path,error);}
+ try{
+  const gltf=await loader.loadAsync("/assets/humans/"+path);
+  gltf.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+  pedestrianModels.push({path:path,scene:gltf.scene});
+  pedestrianVisited.add(path);loadedPedCount=pedestrianVisited.size;
+ }catch(error){console.warn("[PORT SOLANA civilian model]",path,error);}
 }
-async function loadNextPedestrianBatch(refresh){
+async function loadNextPedestrianBatch(refresh,silent){
  if(pedestrianBatchBusy||!pedestrianCatalog.length)return;
  pedestrianBatchBusy=true;
  try{
-  if(pedestrianCursor>=pedestrianCatalog.length)pedestrianCursor=0;
-  const batch=pedestrianCatalog.slice(pedestrianCursor,pedestrianCursor+6);pedestrianCursor+=batch.length;
-  for(const path of batch)await loadOneCivilianModel(path);
-  if(pedestrianModels.length>18)pedestrianModels=pedestrianModels.slice(-18);
-  loadedPedCount=pedestrianModels.length;
-  if(refresh){pedestrians.forEach(item=>scene.remove(item.root));pedestrians=[];spawnPedestrians(16);}
-  notify("CIVILIAN MODEL ROTATION · "+Math.min(pedestrianCursor,pedestrianCatalog.length)+"/"+pedestrianCatalog.length);
+  const unseen=pedestrianCatalog.filter(path=>!pedestrianVisited.has(path));
+  let batch;
+  if(unseen.length)batch=unseen.slice(0,8);
+  else{
+   if(pedestrianCursor>=pedestrianCatalog.length)pedestrianCursor=0;
+   batch=pedestrianCatalog.slice(pedestrianCursor,pedestrianCursor+8);
+   pedestrianCursor+=batch.length;
+  }
+  await Promise.all(batch.map(loadOneCivilianModel));
+  if(pedestrianModels.length>24)pedestrianModels=pedestrianModels.slice(-24);
+  loadedPedCount=pedestrianVisited.size;
+  if(refresh){pedestrians.forEach(item=>scene.remove(item.root));pedestrians=[];spawnPedestrians(18);}
+  lastPedestrianBatchAt=performance.now();
+  if(player&&player.position)lastPedestrianBatchPosition=player.position.clone();
+  setStatus("CITY POPULATION","CIVILIANS "+loadedPedCount+"/"+pedestrianCatalog.length);
+  if(!silent&&batch.length)notify("CITY POPULATION UPDATED · "+loadedPedCount+"/"+pedestrianCatalog.length);
  }finally{pedestrianBatchBusy=false;}
 }
 function spawnPedestrians(count){
@@ -1007,7 +1047,10 @@ function renderFrame(now){
  if(!paused){
   if(vehicle.active)updateDriving(dt);else updateOnFoot(dt);
   updateActivities(dt);updateTime(dt);syncActivePosition();
-  if(lastPedestrianBatchPosition&&player.position.distanceTo(lastPedestrianBatchPosition)>650){lastPedestrianBatchPosition.copy(player.position);loadNextPedestrianBatch(true).catch(error=>console.warn("[PORT SOLANA pedestrian rotation]",error));}
+  if(lastPedestrianBatchPosition&&!pedestrianBatchBusy&&(player.position.distanceTo(lastPedestrianBatchPosition)>650||now-lastPedestrianBatchAt>65000)){
+   lastPedestrianBatchPosition.copy(player.position);lastPedestrianBatchAt=now;
+   loadNextPedestrianBatch(true,true).catch(error=>console.warn("[PORT SOLANA civilian rotation]",error));
+  }
   for(const updater of config.updaters){try{updater(dt);}catch(error){console.warn("[city update]",error);}}
   updateCamera(dt);
  }
@@ -1106,7 +1149,7 @@ async function startGame(){
   worldReady=true;resizeRenderer();updateHud();updateMinimap();
   if(accountToken)validateAccountSession().then(valid=>{if(!valid)notify("ACCOUNT SESSION EXPIRED · LOCAL CAREER IS SAFE");});
   $("loading").style.opacity="0";setTimeout(()=>$("loading").remove(),650);
-  setStatus("ORIGINAL MIAMI READY","CITY STREAMING");
+  setStatus("ORIGINAL MIAMI READY","27 CITY MODELS · "+loadedPedCount+"/"+pedestrianCatalog.length+" CIVILIANS");
   notify("WELCOME TO MIAMI · EXPLORE THE ORIGINAL CITY");
   requestAnimationFrame(renderFrame);
  }catch(error){
