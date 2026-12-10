@@ -142,6 +142,7 @@ const SAVE_KEY="PORT_SOLANA_ORIGINAL_CITY_SAVE_V1";
 const ACCOUNT_KEY="PORT_SOLANA_ACCOUNT_SESSION_V1";
 const keys=Object.create(null),assetPromises=new Map(),assetUrls=new Map(),blobUrls=[];
 let THREE=null,renderer=null,scene=null,camera=null,world=null,city=null,worldData=null,config=null,loader=null,environment=null,post=null,surfaceSelector=null;
+let originalVehicleVisualFactory=null,originalVehicleSpecs=null,originalVehicleVariantChooser=null;
 let player=null,playerModel=null,playerRig=null,playerAnimationPhase=0,vehicle=null,vehicleMesh=null,traffic=[],pedestrians=[],pedestrianModels=[],pedestrianCatalog=[],pedestrianCursor=0;
 let weatherRaining=false,rainMesh=null,rainGeometry=null,rainVelocities=null,rainCount=520;
 let propModels=[],collectibles=[],jobTargets=[],jobMarkers=[],properties=[],ownedProperties=[];
@@ -269,7 +270,7 @@ function makeFallbackPerson(){
  legL.position.set(-.13,.52,0);legR.position.set(.13,.52,0);root.add(legL,legR);
  return root;
 }
-function makeVehicleModel(style,paint){
+function makeFallbackVehicleModel(style,paint){
  const root=new THREE.PSGroup();
  const bodyColor=paint||"#087d78",bodyMat=new THREE.PSMeshStandardMaterial({color:bodyColor,metalness:.42,roughness:.4});
  const darkMat=new THREE.PSMeshStandardMaterial({color:0x111820,metalness:.2,roughness:.3});
@@ -294,6 +295,43 @@ function makeVehicleModel(style,paint){
  });
  root.userData.bodyMaterial=bodyMat;
  return root;
+}
+function makeVehicleModel(style,paint){
+ const keys={compact:"compact",sport:"pico_rs",suv:"suv",van:"van"};
+ const key=keys[style]||"compact";
+ try{
+  const spec=originalVehicleSpecs&&originalVehicleSpecs[key];
+  if(!originalVehicleVisualFactory||!spec||spec.police||spec.taxi||spec.ambulance||spec.fire)throw new Error("Original civilian vehicle definition is not available: "+key);
+  const hex=Number.parseInt(String(paint||"#087d78").replace("#",""),16);
+  const variant=originalVehicleVariantChooser?originalVehicleVariantChooser(key,()=>.72):{kit:spec.kit||"base",wheel:{spokes:spec.spokes,rimColor:spec.rimColor}};
+  const visual=originalVehicleVisualFactory(key,Number.isFinite(hex)?hex:0x087d78,variant);
+  if(!visual||!visual.root)throw new Error("Original vehicle visual factory returned no scene root.");
+  const root=visual.root;
+  root.userData.nativeVehicleVisual=visual;
+  root.userData.vehicleModelKey=key;
+  root.userData.bodyMaterial=visual.parts&&visual.parts.paint&&visual.parts.paint.material||null;
+  root.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
+  return root;
+ }catch(error){
+  console.warn("[PORT SOLANA original vehicle visual]",error);
+  return makeFallbackVehicleModel(style,paint);
+ }
+}
+function updateNativeVehicleVisual(root,speed,steering,dt){
+ const visual=root&&root.userData&&root.userData.nativeVehicleVisual;
+ if(!visual)return;
+ const wheels=visual.wheels||[];
+ const turn=Math.max(-.42,Math.min(.42,Number(steering)||0));
+ wheels.forEach(wheel=>{
+  if(wheel.front)wheel.steer.rotation.y=turn;
+  wheel.spin.rotation.x-=(Number(speed)||0)*dt/Math.max(.18,visual.spec&&visual.spec.r||.36);
+ });
+ if(visual.steeringWheel)visual.steeringWheel.rotation.z=-turn*7;
+}
+function originalVehicleModelInfo(style){
+ const key=({compact:"compact",sport:"pico_rs",suv:"suv",van:"van"})[style]||"compact";
+ const spec=originalVehicleSpecs&&originalVehicleSpecs[key];
+ return spec?{key:key,brand:spec.label||spec.brand||"",name:spec.name||"",class:spec.cls||style}:null;
 }
 function cloneModel(root){
  try{return THREE.PSCloneSkinned?THREE.PSCloneSkinned(root):root.clone(true);}
@@ -732,7 +770,10 @@ function updateRoadTrafficCar(car,dt){
  }else{
   car.speed=Math.max(2,car.speed*.55);
  }
+ const angleDelta=Math.atan2(Math.sin(heading-car.heading),Math.cos(heading-car.heading));
+ car.steering=Math.max(-.4,Math.min(.4,angleDelta*1.8));
  car.heading=heading;car.root.rotation.y=heading;
+ updateNativeVehicleVisual(car.root,car.speed,car.steering,dt);
 }
 function createTraffic(){
  for(let i=0;i<14;i++){
@@ -863,6 +904,7 @@ function updateDriving(dt){
  if(Math.abs(vehicle.speed)<.06)vehicle.speed=0;
  const turn=(.65+Math.min(1,Math.abs(vehicle.speed)/12)*1.45)*(1+garage.handling*.11);
  vehicle.heading+=steering*turn*dt*(vehicle.speed>=0?1:-1);
+ vehicle.steering=steering*Math.min(1,Math.abs(vehicle.speed)/5);
  const dx=-Math.sin(vehicle.heading)*vehicle.speed*dt,dz=-Math.cos(vehicle.heading)*vehicle.speed*dt;
  const x=vehicle.position.x+dx,z=vehicle.position.z+dz;
  if(isSafeLand(x,z,2.1)){vehicle.position.x=x;vehicle.position.z=z;vehicle.position.y=groundAt(x,z);}else vehicle.speed=0;
@@ -1374,7 +1416,7 @@ function renderFrame(now){
   updateWeather(dt);
   updateCamera(dt);
  }
- if(vehicleMesh){vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;vehicle.speedKmh=Math.abs(vehicle.speed*3.6);}
+ if(vehicleMesh){vehicleMesh.position.copy(vehicle.position);vehicleMesh.rotation.y=vehicle.heading;vehicle.speedKmh=Math.abs(vehicle.speed*3.6);updateNativeVehicleVisual(vehicleMesh,vehicle.speed,vehicle.steering||0,dt);}
  if(playerModel){playerModel.visible=!vehicle.active;playerModel.position.copy(player.position);playerModel.rotation.y=player.heading;}
  if(playerRig&&!vehicle.active){
   const moving=!!(keys.z||keys.q||keys.s||keys.d||keys.w||keys.a||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright);
@@ -1402,7 +1444,7 @@ async function loadOriginalRuntime(){
  mainSource=mainSource.replace('"Soldier.glb"','"Michelle.glb"');
  mainSource=mainSource.replace('import("./city-Cwog6g1X.js")','import(window.__PS_MODULE_URLS.city)');
  mainSource=mainSource.replace(/import\.meta\.url/g,"document.baseURI");
- mainSource+='\nexport{Du as PSWebGLRenderer,Z0 as PSScene,ee as PSPerspectiveCamera,Dn as PSDirectionalLight,Tu as PSAmbientLight,P0 as PSFog,fI as PSColor,q as PSVector3,oC as PSGroup,ag as PSMesh,sg as PSBoxGeometry,Pg as PSSphereGeometry,YI as PSCylinderGeometry,iC as PSPlaneGeometry,jI as PSMeshStandardMaterial,cQ as PSCapsuleGeometry,xC as PSTorusGeometry,vL as PSDRACOLoader,H2 as PSCreateEnvironment,yY as PSCreatePost,D1 as PSCreateSurfaceSelector,qL as PSCloneSkinned,Lm as PSThree,wC as PSSRGBColorSpace,J0 as PSEACESFilmicToneMapping,F0 as PSPCFSoftShadowMap};\n';
+ mainSource+='\nexport{Du as PSWebGLRenderer,Z0 as PSScene,ee as PSPerspectiveCamera,Dn as PSDirectionalLight,Tu as PSAmbientLight,P0 as PSFog,fI as PSColor,q as PSVector3,oC as PSGroup,ag as PSMesh,sg as PSBoxGeometry,Pg as PSSphereGeometry,YI as PSCylinderGeometry,iC as PSPlaneGeometry,jI as PSMeshStandardMaterial,cQ as PSCapsuleGeometry,xC as PSTorusGeometry,vL as PSDRACOLoader,H2 as PSCreateEnvironment,yY as PSCreatePost,D1 as PSCreateSurfaceSelector,qL as PSCloneSkinned,Lm as PSThree,wC as PSSRGBColorSpace,J0 as PSEACESFilmicToneMapping,gx as PSCreateVehicleVisual,Hi as PSVehicleSpecs,Wq as PSChooseVehicleVariant,F0 as PSPCFSoftShadowMap};\n';
  const mainUrl=URL.createObjectURL(new Blob([mainSource],{type:"text/javascript"}));blobUrls.push(mainUrl);
  let dataSource=src.data.replace('from"./index-D9wqGt8m.js"','from"'+mainUrl+'"').replace(/import\.meta\.url/g,"document.baseURI");
  let devSource=src.devProvider.replace(/import\.meta\.url/g,"document.baseURI");
@@ -1440,6 +1482,9 @@ citySource=citySource.replace("Eo(n,\"trash\",bs[0],a.bin.filter(r=>r.k!==1),{ca
  const originalStyle=document.createElement("style");originalStyle.id="originalCityStyle";originalStyle.textContent=src.css;document.head.appendChild(originalStyle);
  setProgress(24,"STARTING SAFE ORIGINAL CITY RENDERER…");
  const core=await import(mainUrl);
+ originalVehicleVisualFactory=core.PSCreateVehicleVisual;
+ originalVehicleSpecs=core.PSVehicleSpecs;
+ originalVehicleVariantChooser=core.PSChooseVehicleVariant;
  window.__PS_DRACO_CLASS=core.PSDRACOLoader;
  THREE={
   PSWebGLRenderer:core.PSWebGLRenderer,PSScene:core.PSScene,PSPerspectiveCamera:core.PSPerspectiveCamera,
