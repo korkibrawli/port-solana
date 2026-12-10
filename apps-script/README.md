@@ -3,7 +3,7 @@
 ## Required files
 
 - `Code.gs` — Apps Script entry point, private Drive asset mirror, source module delivery, original asset batch endpoint, Miami endpoints and account/career endpoints.
-- `Index.html` — single-page game client containing the original renderer loader, original Miami city renderer, environment/post stack, browser simulation, controls, HUD, audio, weather and career systems.
+- `Index.html` — single-page game client containing the original renderer loader, original Miami city renderer, environment/post stack, original source-built civilian vehicle factory and dealership, browser simulation, controls, HUD, audio, weather and career systems.
 - `appsscript.json` — V8 runtime and the OAuth scopes listed below.
 
 ## Required manifest scopes
@@ -34,7 +34,7 @@ The bridge uses `PS_EXTRACTED_ASSET_FOLDER_ID` and `PORT_SOLANA_ASSET_INDEX.json
 - Do not make the Drive folder public.
 - The original source library currently has 2,235 asset files. Do not unzip the full source ZIP again; the bridge mirrors required assets incrementally.
 
-The asset normalizer rejects the original combat, guns and voices audio folders, police model files and Soldier model. The player and civilian pedestrian models remain available.
+The asset normalizer rejects the original combat, guns and voices audio folders, police model files and Soldier model. The player and civilian pedestrian models remain available. The original source vehicle factory is used for civilian cars only; police, taxi and emergency vehicle specifications are filtered out of the player dealership and ambient traffic.
 
 ## Update procedure
 
@@ -51,6 +51,7 @@ The asset normalizer rejects the original combat, guns and voices audio folders,
 - `testOriginalRendererAssetDelivery` — mirrors the original JS/CSS runtime modules into Drive and reports their sizes.
 - `testMiamiWorldWindow` — checks the source Miami map tile window.
 - `testMiamiModelInventory` — inspects the original binary model inventory.
+- `window.PORT_SOLANA_DIAGNOSTICS()` — run in the deployed web-app browser console to report renderer status, asset counts, civilian population, traffic, selected vehicle and career state. Copy the returned object and any red console errors when reporting a bug.
 
 These are backend tests; they do not launch the browser game.
 
