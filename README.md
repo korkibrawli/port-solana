@@ -47,7 +47,7 @@ Combat, weapon, robbery, police/civilian-combat, and voice libraries are not par
 3. Replace the full contents of the HTML file named `Index` with [`apps-script/Index.html`](apps-script/Index.html).
 4. Open `appsscript.json` and use the manifest in [`apps-script/appsscript.json`](apps-script/appsscript.json). The Drive and external-request scopes are required for private asset mirroring.
 5. Save all three files.
-6. In Apps Script, run `testOriginalRendererAssetDelivery` once and approve the Drive / external-request permissions if Google asks.
+6. In Apps Script, run `testOriginalAssetLibraryCoverage` to check the full source catalogue, then run `testOriginalRendererAssetDelivery` once to mirror the six renderer modules. Approve the Drive / external-request permissions if Google asks.
 7. Then choose **Deploy → Manage deployments → Edit → New version → Deploy** and reopen the same web-app URL.
 
 The asset bridge expects the configured private Drive folder ID in `PS_EXTRACTED_ASSET_FOLDER_ID`. Keep that folder private and do not delete its `PORT_SOLANA_ASSET_INDEX.json`.
@@ -62,7 +62,7 @@ The asset bridge expects the configured private Drive folder ID in `PS_EXTRACTED
 
 ## Validation notes
 
-The current JavaScript files pass static syntax checks, and the full source asset tree was compared against the original repository with no missing asset paths. After deploying, run `window.PORT_SOLANA_DIAGNOSTICS()` in the browser developer console to collect renderer, asset, civilian, traffic, vehicle and career status. The city model manifest, original vehicle catalogue, safe audio catalogue keys and decoder assets were also checked against the original source.
+The current JavaScript files and the transformed original modules pass static syntax checks. The full source asset tree was compared against the original repository with no missing paths or size mismatches. `testOriginalAssetLibraryCoverage` repeats the metadata-only source inventory from Apps Script. After deploying, run `window.PORT_SOLANA_DIAGNOSTICS()` in the browser developer console to collect renderer, asset, civilian, traffic, vehicle and career status. The city model manifest, original vehicle catalogue, safe audio catalogue keys and decoder assets were also checked against the original source.
 
 A static check is not a substitute for opening the newly deployed Apps Script web app in a real browser. Rendering, memory use and Apps Script quota behaviour still need to be confirmed on the target device. This branch is a substantial playable city edition, not a claim that every subsystem of the original game has been ported. Rapier-backed vehicle physics, every original interior and online multiplayer are not currently included.
 
